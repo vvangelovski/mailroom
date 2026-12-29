@@ -7,6 +7,10 @@ on:
     - cron: '17 6 * * 2'
   workflow_dispatch:
     inputs:
+      recovery_only:
+        description: Run only Postmark recovery (one sandbox send, overrides sandbox)
+        type: boolean
+        default: false
       sandbox:
         description: Send synthetic inspections to dedicated test accounts
         type: boolean
@@ -65,7 +69,7 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'schedule' ||
-       (github.event_name == 'workflow_dispatch' && inputs.sandbox))
+       (github.event_name == 'workflow_dispatch' && (inputs.sandbox || inputs.recovery_only)))
     environment: provider-sandbox
     concurrency:
       group: mailroom-provider-sandbox
@@ -80,7 +84,13 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install -r verification/requirements.txt
+      - name: Require callback URL for recovery-only runs
+        if: inputs.recovery_only && vars.VERIFY_CALLBACK_URL == ''
+        run: |
+          echo "::error::Set VERIFY_CALLBACK_URL in the provider-sandbox environment."
+          exit 1
       - run: python -m verification.runner --sandbox --report sandbox.json
+        if: ${{ !inputs.recovery_only }}
         env:
           VERIFY_MODE: sandbox
           VERIFY_HUBSPOT_TOKEN: ${{ secrets.VERIFY_HUBSPOT_TOKEN }}
@@ -89,14 +99,14 @@ jobs:
           VERIFY_POSTMARK_ID: ${{ vars.VERIFY_POSTMARK_ID }}
           VERIFY_SENDER: ${{ vars.VERIFY_SENDER }}
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && !inputs.recovery_only
         with:
           name: provider-sandbox
           path: sandbox.json
           retention-days: 7
 
       - name: Report unconfigured callback rehearsal
-        if: vars.VERIFY_CALLBACK_URL == ''
+        if: ${{ !inputs.recovery_only && vars.VERIFY_CALLBACK_URL == '' }}
         run: echo 'Postmark callback rehearsal skipped. Configure VERIFY_CALLBACK_URL in provider-sandbox.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v6
         if: vars.VERIFY_CALLBACK_URL != ''
