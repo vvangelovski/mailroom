@@ -87,6 +87,13 @@ Never run multiple replicas or use this fixture as a production event store.
 
 ## Run and diagnose
 
+To test a relay after changing credentials, open Provider verification on
+`main` and select **Run only Postmark recovery** (`recovery_only`). This
+takes precedence if both boxes are checked. Simulation still runs first.
+The live job skips HubSpot and the full provider suite, submits at most one
+Postmark sandbox message and uploads the recovery report. Missing callback
+configuration fails this mode. Leave both boxes unchecked for simulation only.
+
 After configuration, weekly and manual sandbox runs include the rehearsal. Select
 Provider verification on main with sandbox enabled to run manually. Removing
 VERIFY_CALLBACK_URL disables only the rehearsal. A missing key with a
