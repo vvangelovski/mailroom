@@ -26,6 +26,12 @@ and has no other evidence, leave the delivery on hold. The run measured
 provider acceptance, not inbox arrival or exactly-once delivery.
 [See the four cases and limitations](verification/README.md#recorded-sandbox-run).
 
+The [worker interruption benchmark](verification/README.md#milestone-22-worker-interruption)
+kills a worker before it learns the provider ID. A simulated authenticated
+[Postmark Delivery callback](docs/feedback.md#postmark-recovery-without-a-message-id)
+recovers the inspection without resending. Missing evidence leaves it held.
+Operators can [bound read retries and measure recovery](docs/operations.md#bounded-observation-and-workload).
+
 ## Resolve missing acknowledgements
 
 A [provider receipt](docs/providers.md#receipt-lookup) can confirm the exact

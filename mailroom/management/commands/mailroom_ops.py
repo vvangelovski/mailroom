@@ -17,6 +17,7 @@ class Command(BaseCommand):
         p.add_argument("--age", type=int, default=3600)
         p.add_argument("--alert", action="store_true")
         p.add_argument("--limit", type=int, default=100)
+        p.add_argument("--max-wait", type=int, default=0)
         p.add_argument("--after", type=int, default=0)
 
     def handle(self, action, tenant, apply, **opts):
@@ -29,7 +30,11 @@ class Command(BaseCommand):
                 return
             if action == "observe":
                 for row in observe(
-                    tenant, limit=opts["limit"], after=opts["after"], apply=apply
+                    tenant,
+                    limit=opts["limit"],
+                    after=opts["after"],
+                    max_wait=opts["max_wait"],
+                    apply=apply,
                 ):
                     self.stdout.write(json.dumps(dict(row, apply=apply)))
                 return

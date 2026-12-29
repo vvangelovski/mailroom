@@ -27,8 +27,17 @@ class Debug:
 
 class Email:
     def __init__(
-        self, *, recipient, subject, text, html=None, from_email=None, feedback=False
+        self,
+        *,
+        recipient,
+        subject,
+        text,
+        html=None,
+        from_email=None,
+        feedback=False,
+        postmark_source=None,
     ):
+        self.postmark_source = postmark_source
         self.feedback = feedback
         self.recipient = recipient
         self.subject = subject
@@ -47,6 +56,10 @@ class Email:
                 [address],
                 headers={"X-Mailroom-Key": key},
             )
+            if self.postmark_source is not None:
+                from .contrib.postmark import metadata
+
+                message.metadata = metadata(self.postmark_source, job, address)
             if self.feedback is True:
                 message.extra_headers["X-Mailroom-Attempt"] = str(job.lease)
             if self.html:
