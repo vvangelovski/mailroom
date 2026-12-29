@@ -96,11 +96,12 @@ cases only. Save the failed stage and inspect evidence before repeating a run.
    VERIFY_POSTMARK_TOKEN as environment secrets. Set VERIFY_HUBSPOT_ID,
    VERIFY_POSTMARK_ID and VERIFY_SENDER as environment variables. Use numeric
    IDs, the Postmark server token and the sender email address.
-4. On main, run Provider verification with the sandbox input selected.
-   Review sandbox.json. Only after a successful manual run, optionally set
-   repository variable VERIFY_WEEKLY to enabled for Tuesdays at 06:17 UTC.
-   Unset it to stop scheduled verification. Pull requests never run the
-   sandbox job. For local execution use the same five values in the process
+4. Every push to main, including a merged PR, runs the sandbox after
+   simulation passes. Sandbox jobs queue behind one another. Environment
+   approvals still apply. For a manual run on main, select the sandbox
+   input in Provider verification. Review sandbox.json. Pull requests run
+   simulation only. Scheduled verification is disabled.
+   For local execution use the same five values in the process
    environment and run the following command from a trusted checkout.
 
 ```sh
