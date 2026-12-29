@@ -13,9 +13,10 @@ def main():
     from django.conf import settings
     from django.core.management import call_command
 
-    database = json.loads(sys.stdin.readline())
+    config = json.loads(sys.stdin.readline())
+    database = config["database"]
     settings.configure(
-        SECRET_KEY="disposable-fixture-only",
+        SECRET_KEY=config["secret"],
         INSTALLED_APPS=["mailroom"],
         DATABASES={"default": database},
         DEFAULT_AUTO_FIELD="django.db.models.BigAutoField",
@@ -30,7 +31,7 @@ def main():
         assert request.url == "https://api.postmarkapp.com/email"
         payload = json.loads(request.body)
         print(
-            json.dumps({"Metadata": payload["Metadata"], "Recipient": payload["To"]}),
+            json.dumps(payload),
             flush=True,
         )
         sys.stdin.readline()
@@ -39,6 +40,10 @@ def main():
     with configure(World("ok")), patch("requests.Session.send", submit):
         options = settings.MAILROOM_DESTINATIONS[("north", "email")]["options"]
         options.update(postmark_source="lab", feedback=False)
+        if config.get("sender"):
+            options.update(
+                from_email=config["sender"], recipient=lambda *_: config["recipient"]
+            )
         call_command("mailroom_work", limit=1)
 
 

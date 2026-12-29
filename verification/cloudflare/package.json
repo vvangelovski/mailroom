@@ -1,0 +1,14 @@
+{
+  "name": "mailroom-sandbox-relay",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p .",
+    "test": "npm run build && python3 contract.py"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "4.20260702.1",
+    "typescript": "5.9.3",
+    "workerd": "1.20260828.1"
+  }
+}

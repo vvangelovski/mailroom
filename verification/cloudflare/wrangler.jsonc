@@ -1,0 +1,9 @@
+{
+  "name": "mailroom-sandbox-relay",
+  "main": "relay.ts",
+  "compatibility_date": "2026-06-01",
+  "durable_objects": {
+    "bindings": [{ "name": "INBOX", "class_name": "Inbox" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Inbox"] }],
+}

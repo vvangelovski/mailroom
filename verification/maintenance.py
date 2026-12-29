@@ -1,6 +1,7 @@
 """Explicit integration with the sibling Mailroom verification checkout."""
 
 import json
+import os
 import subprocess
 import sys
 from base64 import b64encode
@@ -8,6 +9,7 @@ from select import select
 from unittest.mock import patch
 from uuid import uuid4
 
+from django.conf import settings
 from django.db import connection
 from django.test import TransactionTestCase, override_settings
 from django.urls import path
@@ -51,18 +53,29 @@ urlpatterns = [path("postmark/<slug:source>/", delivery)]
 
 
 @override_settings(MAILROOM_POSTMARK={"lab": SOURCE})
-class WorkerLoss(Fixture, TransactionTestCase):
+class InspectionProcess(Fixture, TransactionTestCase):
+    addresses = None
+
     def worker(self):
         db = connection.settings_dict
         proc = subprocess.Popen(
             [sys.executable, "-m", "verification.interruption"],
             stdin=subprocess.PIPE,
+            env={k: v for k, v in os.environ.items() if not k.startswith("VERIFY_")},
             stdout=subprocess.PIPE,
             text=True,
         )
         self.addCleanup(self.stop, proc)
         proc.stdin.write(
-            json.dumps({k: db[k] for k in ("ENGINE", "NAME", "HOST", "USER", "PORT")})
+            json.dumps(
+                dict(
+                    database={
+                        k: db[k] for k in ("ENGINE", "NAME", "HOST", "USER", "PORT")
+                    },
+                    secret=settings.SECRET_KEY,
+                    **(self.addresses or {}),
+                )
+            )
             + "\n"
         )
         proc.stdin.flush()
@@ -77,7 +90,7 @@ class WorkerLoss(Fixture, TransactionTestCase):
         proc.stdin.close()
         proc.stdout.close()
 
-    def inspect(self):
+    def begin(self):
         def plan(*, routes, **kwargs):
             payload = routes()[0].payload
             route = Notification(
@@ -96,15 +109,15 @@ class WorkerLoss(Fixture, TransactionTestCase):
             self.accepted(command())
         self.assertEqual(Event.objects.get().job_id, self.job.pk)
         proc, line = self.worker()
-        # Only the receiver knows the assigned ID. No reply reaches the worker.
-        event = json.loads(line)
-        event.update(RecordType="Delivery", MessageID=str(uuid4()))
+        payload = json.loads(line)
         attempt = Attempt.objects.get()
-        self.assertEqual(event["Metadata"]["mr_attempt"], str(attempt.token))
+        self.assertEqual(payload["Metadata"]["mr_attempt"], str(attempt.token))
         self.assertEqual(attempt.outcome, "sending")
+        return proc, payload
+
+    def interrupt(self, proc):
         self.stop(proc)
         self.assertLess(proc.returncode, 0)
-        return event
 
     def restart(self):
         Delivery.objects.filter(state="sending").update(due=timezone.now())
@@ -113,6 +126,19 @@ class WorkerLoss(Fixture, TransactionTestCase):
         self.assertEqual(proc.wait(timeout=10), 0)
         self.assertEqual(json.loads(line), {"expired": 1})
         self.assertEqual(Attempt.objects.count(), 1)
+
+
+class WorkerLoss(InspectionProcess):
+    def inspect(self):
+        proc, payload = self.begin()
+        event = {
+            "Metadata": payload["Metadata"],
+            "Recipient": payload["To"],
+            "RecordType": "Delivery",
+            "MessageID": str(uuid4()),
+        }
+        self.interrupt(proc)
+        return event
 
     @override_settings(ROOT_URLCONF=__name__)
     def notify(self, event):
