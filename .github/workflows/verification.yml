@@ -9,13 +9,10 @@ on:
         description: Send synthetic inspections to dedicated test accounts
         type: boolean
         default: false
-  schedule:
-    - cron: '17 6 * * 2'
 permissions:
   contents: read
 jobs:
   simulation:
-    if: github.event_name != 'schedule' || vars.VERIFY_WEEKLY == 'enabled'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
@@ -57,10 +54,12 @@ jobs:
     needs: simulation
     if: >-
       github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'workflow_dispatch' && inputs.sandbox) ||
-      (github.event_name == 'schedule' && vars.VERIFY_WEEKLY == 'enabled'))
+      (github.event_name == 'push' ||
+       (github.event_name == 'workflow_dispatch' && inputs.sandbox))
     environment: provider-sandbox
-    concurrency: mailroom-provider-sandbox
+    concurrency:
+      group: mailroom-provider-sandbox
+      queue: max
     timeout-minutes: 5
     runs-on: ubuntu-latest
     steps:
