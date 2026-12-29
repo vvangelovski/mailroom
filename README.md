@@ -4,7 +4,7 @@
 
 Plan outbound notifications and API calls in Django. If a CRM request times out after an email succeeds, Mailroom keeps the email acknowledged and holds the uncertain request for review.
 
-**Milestone 2 · Development prototype.** Install from a checkout with Python 3.12+ and Django 5.2 or 6.x. Ledgerroom is optional. You supply the destination adapters.
+**Milestone 3 · Development prototype.** Install from a checkout with Python 3.12+ and Django 5.2 or 6.x. Ledgerroom and Backroom are optional. [Configure email, HubSpot, signed webhooks or debug delivery](docs/adapters.md).
 
 ## Plan a delivery
 
@@ -23,7 +23,8 @@ with transaction.atomic():
         event={"kind": "confirmed", "reservation": 42},
         routes=lambda: [
             Route("v1", "email", "confirm", "member:9", {"reservation": 42}),
-            Route("v1", "crm", "update", "member:9", {"reservation": 42}),
+            Route("v1", "crm", "upsert", "member:9",
+                  {"revision": 7, "properties": {"last_booking": "42"}}),
         ],
     )
 ```
@@ -32,7 +33,7 @@ A tenant, source and event ID identify one decision, even if it has no recipient
 
 ## Deliver and reconcile
 
-Set `MAILROOM_SEND` to a callable or dotted path and run `python manage.py mailroom_work --limit 100` repeatedly outside transactions. Use one worker on SQLite. PostgreSQL supports concurrent workers.
+Configure [MAILROOM_DESTINATIONS](docs/adapters.md) or supply a legacy `MAILROOM_SEND` callable and run `python manage.py mailroom_work --limit 100` repeatedly outside transactions. Use one worker on SQLite. PostgreSQL supports concurrent workers.
 
 The callable receives a Delivery. Resolve credentials by `job.plan.tenant` and `job.account`, enforce authorization and check current suppression rules before sending. Use a stable external idempotency key scoped to this deployment and job, independent of the attempt token. Set provider timeouts below the 60-second lease.
 
@@ -48,7 +49,7 @@ Review unknown attempts by tenant. Check that the prior worker is stopped and ve
 
 In your application, define `receive = ledger_sender(resolve)` using `mailroom.planner.ledger_sender`. Your resolve function takes a Ledgerroom Event and returns routes. Set `LEDGERROOM_SEND` to the dotted path of receive on a dedicated sender. Acknowledgment means the plan committed. Run the Mailroom worker separately. This adapter assumes a single Ledgerroom source on the default database.
 
-No live email or HubSpot adapters, operator UI, cross-event ordering or exactly-once provider guarantees are included. The next step is a sandbox integration.
+SMTP replay is tested with Mailpit. HubSpot uses a local fault simulation. There is no operator UI or exactly-once provider guarantee.
 
 ## Milestone 1 comparison
 
@@ -84,4 +85,4 @@ A simple callback is still a good fit for a single destination that safely accep
 
 Read the [two implementations](trial/comparison.py) and [fault scenarios](trial/tests.py). Tests cover replay, an empty plan, tenant isolation, conflicting content, rollback and 32 concurrent submissions using eight threads on PostgreSQL.
 
-The original comparison in trial/comparison.py assumes one source, synthetic events, one target per destination and a single dispatcher. It stores the full synthetic envelope. Do not use it with real customer data. Production work includes payload minimization, bounded retries, worker leases, operator reconciliation and a real HubSpot sandbox test. No exactly-once external delivery guarantee is implied.
+The original comparison in trial/comparison.py assumes one source, synthetic events, one target per destination and a single dispatcher. It stores the full synthetic envelope. Do not use it with real customer data. The persistent planner and adapter tests run separately from that trial. No exactly-once external delivery guarantee is implied.

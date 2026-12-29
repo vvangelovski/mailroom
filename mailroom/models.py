@@ -37,3 +37,14 @@ class Attempt(models.Model):
     finished = models.DateTimeField(null=True)
     outcome = models.CharField(max_length=16, default="sending")
     resolution = models.CharField(max_length=128, blank=True)
+    diagnostic = models.CharField(max_length=48, blank=True)
+
+
+class Window(models.Model):
+    tenant = models.CharField(max_length=128)
+    account = models.CharField(max_length=128)
+    available = models.DateTimeField(default=timezone.now)
+    owner = models.UUIDField(null=True)
+
+    class Meta:
+        unique_together = (("tenant", "account"),)

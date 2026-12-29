@@ -7,6 +7,7 @@ from django.conf import settings
 from django.core.management import call_command
 
 assert find_spec("ledgerroom") is None
+assert find_spec("backroom") is None
 settings.configure(
     INSTALLED_APPS=["mailroom"],
     SECRET_KEY="test",

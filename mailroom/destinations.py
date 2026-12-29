@@ -1,0 +1,88 @@
+"""The application supplies an exact (tenant, account) mapping. No implicit fallback."""
+
+import hashlib
+import json
+from dataclasses import dataclass
+
+from django.conf import settings
+from django.utils.module_loading import import_string
+
+
+class Rejected(Exception):
+    """Permanent, definite failure."""
+
+
+class Uncertain(Exception):
+    """The service may have accepted the operation."""
+
+
+class Retryable(Exception):
+    """Only raise on definite rejection or before any write was attempted."""
+
+    def __init__(self, message="", *, after=0):
+        super().__init__(message)
+        self.after = after
+
+
+@dataclass(frozen=True)
+class Policy:
+    attempts: int = 5
+    backoff: int = 5
+    spacing: int = 0
+
+    def __post_init__(self):
+        if any(
+            type(v) is not int for v in (self.attempts, self.backoff, self.spacing)
+        ) or not (
+            1 <= self.attempts <= 10
+            and 1 <= self.backoff <= 3600
+            and 0 <= self.spacing <= 86400
+        ):
+            raise ValueError("Invalid delivery policy")
+
+
+def key(job):
+    identity = [
+        job.plan.tenant,
+        job.plan.source,
+        job.plan.event_id,
+        job.rule,
+        job.account,
+        job.operation,
+        job.target,
+    ]
+    return hashlib.sha256(
+        json.dumps(identity, separators=(",", ":")).encode()
+    ).hexdigest()
+
+
+def destination(job):
+    try:
+        config = settings.MAILROOM_DESTINATIONS[(job.plan.tenant, job.account)]
+        adapter = config["adapter"]
+        if isinstance(adapter, str):
+            adapter = import_string(adapter)
+        return adapter(**config.get("options", {}))
+    except Exception as exc:
+        raise Rejected("Missing or invalid destination") from exc
+
+
+def dispatch(job):
+    adapter = destination(job)
+    try:
+        adapter.send(job, key(job))
+    except (Uncertain, TimeoutError, ConnectionError):
+        # A read may prove convergence. Failure to read must never authorize a resend.
+        try:
+            if getattr(adapter, "observed", lambda job: False)(job) is True:
+                return "observed"
+        except Exception:
+            pass
+        raise Uncertain() from None
+
+
+def policy(job):
+    config = getattr(settings, "MAILROOM_DESTINATIONS", {}).get(
+        (job.plan.tenant, job.account), {}
+    )
+    return Policy(**config.get("policy", {}))

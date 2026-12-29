@@ -39,3 +39,7 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install .
       - run: python -I ci/standalone.py
+      - name: Verify SMTP replay through Mailpit
+        run: sh ci/mailpit.sh
+        env:
+          MAILROOM_ENGINE: docker

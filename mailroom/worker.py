@@ -6,22 +6,23 @@ from uuid import uuid4
 from django.db import connection, transaction
 from django.utils import timezone
 
-from .models import Attempt, Delivery
+from django.db.models import Exists, OuterRef, Q
+from .models import Attempt, Delivery, Window
+from .destinations import dispatch, policy, Retryable, Rejected, Policy
 from .planner import validate
-
-MAX_ATTEMPTS = 5
-
-
-class Retryable(Exception):
-    """Only raise when the destination definitely rejected the operation."""
 
 
 @transaction.atomic
-def _claim():
+def _claim(registered=False):
     now = timezone.now()
+    candidates = Delivery.objects.filter(state__in=["ready", "retry"], due__lte=now)
+    if registered:
+        busy = Window.objects.filter(
+            tenant=OuterRef("plan__tenant"), account=OuterRef("account")
+        ).filter(Q(owner__isnull=False) | Q(available__gt=now))
+        candidates = candidates.exclude(Exists(busy))
     job = (
-        Delivery.objects.filter(state__in=["ready", "retry"], due__lte=now)
-        .order_by("due", "pk")
+        candidates.order_by("due", "pk")
         .select_for_update(
             skip_locked=connection.features.has_select_for_update_skip_locked
         )
@@ -31,6 +32,15 @@ def _claim():
         return None
     job.state = "sending"
     job.lease = uuid4()
+    if registered:
+        window, _ = Window.objects.select_for_update().get_or_create(
+            tenant=job.plan.tenant, account=job.account, defaults={"available": now}
+        )
+        if window.owner or window.available > now:
+            return None
+        window.owner = job.lease
+        window.available = now + timedelta(seconds=policy(job).spacing)
+        window.save()
     job.attempts += 1
     job.due = now + timedelta(seconds=60)
     job.save()
@@ -39,50 +49,65 @@ def _claim():
 
 
 @transaction.atomic
-def _finish(job, state):
+def _finish(job, state, diagnostic="", delay=0):
     now = timezone.now()
-    due = (
-        now + timedelta(seconds=5 * 2 ** (job.attempts - 1))
-        if state == "retry"
-        else now
-    )
+    due = now + timedelta(seconds=delay) if state == "retry" else now
     changed = Delivery.objects.filter(
         pk=job.pk, state="sending", lease=job.lease
     ).update(state=state, lease=None, due=due)
     if not changed:
         return "lost"
-    Attempt.objects.filter(token=job.lease).update(outcome=state, finished=now)
+    windows = Window.objects.filter(owner=job.lease)
+    if diagnostic == "throttled":
+        windows.filter(available__lt=now + timedelta(seconds=delay)).update(
+            available=now + timedelta(seconds=delay)
+        )
+    windows.update(owner=None)
+    Attempt.objects.filter(token=job.lease).update(
+        outcome=state, finished=now, diagnostic=diagnostic
+    )
     return state
 
 
 def expire():
     return sum(
-        _finish(job, "unknown") == "unknown"
+        _finish(job, "unknown", "lease_expired") == "unknown"
         for job in Delivery.objects.filter(
             state="sending", due__lte=timezone.now()
         ).iterator()
     )
 
 
-def work(send, limit=100):
+def work(send=dispatch, limit=100):
     if connection.in_atomic_block or not connection.get_autocommit():
         raise RuntimeError("Run workers outside transactions")
     if limit < 1:
         raise ValueError("Expected positive limit")
     counts = {"expired": expire()}
     for _ in range(limit):
-        job = _claim()
+        job = _claim(send is dispatch)
         if job is None:
             break
+        options = policy(job) if send is dispatch else Policy()
+        diagnostic = ""
+        delay = 0
         try:
-            send(job)
-        except Retryable:
-            state = "retry" if job.attempts < MAX_ATTEMPTS else "failed"
+            outcome = send(job)
+        except Retryable as exc:
+            state = "retry" if job.attempts < options.attempts else "failed"
+            delay = max(options.backoff * 2 ** (job.attempts - 1), exc.after)
+            diagnostic = "throttled" if exc.after else "retryable"
+        except Rejected:
+            state = "failed"
+            diagnostic = "rejected"
         except Exception:
             state = "unknown"
+            diagnostic = "unconfirmed"
         else:
             state = "accepted"
-        result = _finish(job, state)
+            if send is dispatch and outcome == "observed":
+                diagnostic = "observed"
+        result = _finish(job, state, diagnostic, delay)
         counts[result] = counts.get(result, 0) + 1
     return counts
 
@@ -101,7 +126,7 @@ def reconcile(*, tenant, token, accepted, reference):
     job.state = (
         "accepted"
         if accepted
-        else ("retry" if job.attempts < MAX_ATTEMPTS else "failed")
+        else ("retry" if job.attempts < policy(job).attempts else "failed")
     )
     job.save(update_fields=["state"])
     attempt.resolution = reference
