@@ -19,7 +19,7 @@ ENV = {
     "VERIFY_POSTMARK_TOKEN": "fake-post",
     "VERIFY_HUBSPOT_ID": "100",
     "VERIFY_POSTMARK_ID": "101",
-    "VERIFY_SENDER": "test@example.com",
+    "VERIFY_SENDER": "test@example.org",
 }
 HUB = {"portalId": 100, "accountType": "DEVELOPER_TEST"}
 UNIQUE = {"name": "mr_external_id", "hasUniqueValue": True}
@@ -99,6 +99,19 @@ class Safeguards(TransactionTestCase):
         )
         self.assertNotIn("private", json.dumps(evidence))
 
+    def test_wrong_sandbox_domain_refused(self):
+        with patch.object(Sandbox, "get", side_effect=[HUB, POST, UNIQUE]):
+            live = Sandbox()
+        world = World("ok", live)
+        request = requests.Request(
+            "POST",
+            "https://api.postmarkapp.com/email",
+            json={"To": "inspection@example.com"},
+        ).prepare()
+        with self.assertRaisesRegex(AssertionError, "Wrong recipients"):
+            world.postmark(None, request)
+        self.assertFalse(live.writes)
+
     def test_bad_webhook(self):
         world = World("ok")
         with self.assertRaises(AssertionError):
@@ -168,6 +181,10 @@ class FakeService:
         elif url.endswith("/email"):
             mid = str(uuid4())
             payload = json.loads(request.body)
+            if payload["To"] != "inspection@example.org":
+                raise AssertionError(
+                    "Expected a synthetic recipient on the sender domain"
+                )
             data = {
                 "ErrorCode": 0,
                 "MessageID": mid,

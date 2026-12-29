@@ -13,6 +13,7 @@ from unittest.mock import patch
 from uuid import UUID, uuid4
 
 import requests
+from django.core.validators import validate_email
 
 from mailroom.adapters import HubSpot
 
@@ -46,6 +47,9 @@ class Sandbox:
         self.server = os.environ["VERIFY_POSTMARK_TOKEN"]
         self.sender = os.environ["VERIFY_SENDER"]
         require(self.token and self.server and self.sender, "Incomplete settings")
+        validate_email(self.sender)
+        # Postmark 412 applies even to Sandbox servers awaiting account approval.
+        self.recipient = "inspection@" + self.sender.rsplit("@", 1)[1]
         self.hub = {"Authorization": "Bearer " + self.token}
         self.post = {
             "X-Postmark-Server-Token": self.server,
@@ -148,6 +152,7 @@ class Transport:
 class World:
     def __init__(self, fault, sandbox=None):
         self.fault, self.sandbox = fault, sandbox
+        self.recipient = sandbox.recipient if sandbox else RECIPIENT
         self.run = uuid4().hex
         if sandbox:
             sandbox.current_run = self.run
@@ -281,7 +286,7 @@ class World:
         )
         data = json.loads(request.body)
         require(
-            data["To"] == RECIPIENT and not data.get("Bcc") and not data.get("Cc"),
+            data["To"] == self.recipient and not data.get("Bcc") and not data.get("Cc"),
             "Wrong recipients",
         )
         headers = {h["Name"]: h["Value"] for h in data["Headers"]}

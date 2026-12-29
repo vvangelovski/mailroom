@@ -115,7 +115,7 @@ def configure(world):
             ("north", "email"): {
                 "adapter": Email,
                 "options": {
-                    "recipient": lambda *_: RECIPIENT,
+                    "recipient": lambda *_: world.recipient,
                     "subject": "Inspection " + world.run,
                     "text": "inspection",
                     "feedback": True,
