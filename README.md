@@ -10,6 +10,8 @@ Track outbound side effects in Django, one destination at a time. If a CRM reque
 
 [Build a provider and configure account limits](docs/providers.md) · [Upgrade contract](docs/providers.md#upgrades)
 
+[Run the provider simulations and maintenance benchmark](verification/README.md)
+
 ## Resolve missing acknowledgements
 
 A [provider receipt](docs/providers.md#receipt-lookup) can confirm the exact
