@@ -74,3 +74,55 @@ or unmatched tenant, account, channel or attempt. Check configuration for
 feedback records for the full deduplication period. The endpoint stores
 normalized evidence in the application database. Review retention requirements
 for your deployment.
+
+## Postmark recovery without a message ID
+
+For a single-recipient inspection email sent through Anymail's Postmark
+backend, set `postmark_source="inspections"` in the Email adapter options.
+Use one source and a dedicated random webhook password per tenant and
+provider account. Configure the worker and callback application identically.
+
+```python
+import os
+
+MAILROOM_POSTMARK = {
+    "inspections": {
+        "tenant": "north",
+        "account": "email",
+        "basic_auth": "postmark:" + os.environ["INSPECTIONS_WEBHOOK_PASSWORD"],
+    },
+}
+```
+
+Mount this view explicitly in the application's URL configuration.
+
+```python
+from django.urls import path
+from mailroom.contrib.postmark import delivery
+
+urlpatterns += [path("postmark/<slug:source>/", delivery)]
+```
+
+Configure only Delivery events at `/postmark/inspections/` over HTTPS
+with matching HTTP Basic authentication. Use at least 32 random password
+characters. Keep credentials separate from provider API tokens. Forward the
+Authorization header and exclude credentials, bodies and metadata from logs.
+Limit request sizes and rates at the proxy. The view reads up to 64 KiB
+plus one byte to detect oversize requests.
+
+Before submission, Mailroom adds the committed attempt UUID and a proof
+bound to the source, tenant, account and exact recipient to message metadata.
+Workers and receivers need the same Django SECRET_KEY. Rotating it invalidates
+outstanding proofs. The proof binds correlation fields. Authentication of the
+event itself depends on TLS and the webhook credential.
+
+A matching Delivery callback records evidence even while the worker owns
+the lease. Completion or lease expiry consumes that evidence. A later callback
+can confirm an unknown attempt immediately. A replay returns 200 without
+another receipt. Conflicting IDs, stale rejected attempts and missing attempts
+return 409. Bad authentication returns 403 and malformed evidence returns 400.
+A bounce needs a separate [feedback route](operations.md#optional-anymail).
+Without a matching receipt, keep the hold and investigate before resending.
+
+The maintenance lab tests a simulated callback with real worker termination.
+Validate the public endpoint with a dedicated test account before deployment.

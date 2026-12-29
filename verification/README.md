@@ -163,3 +163,21 @@ describe this run only. They are not a suggested retry limit.
 The separate 42-delivery simulation deliberately includes missing evidence.
 Its five unresolved outcomes are expected. Never add the two samples
 together to estimate a real-world recovery rate.
+
+## Milestone 22 worker interruption
+
+Run `sh verification/maintenance.sh` from the Mailroom checkout with the
+sibling maintenance dependencies installed. Each dispatcher submits real
+inspection commands. For the interruption cases the inspection has a single
+email route. An independent worker uses Anymail to construct a Postmark
+request. The parent intercepts the simulated submission through a pipe and
+assigns the message ID on the receiver side. It kills the worker before any
+reply, advances the lease deadline and starts a fresh worker on the same
+test database. A second submission fails the test.
+
+A Delivery callback before restart or after expiry must recover the attempt.
+A repeated callback must produce one receipt. With no callback the attempt
+must survive two observation sweeps as unknown. SQLite uses a temporary file.
+The PostgreSQL job uses the Django test database and inherited PG settings.
+These cases use the Django test client and do not exercise public HTTPS or
+provider webhook configuration. They are separate from the 42-delivery report.

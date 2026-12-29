@@ -74,6 +74,13 @@ def _claim(registered=False):
 @transaction.atomic
 def _finish(job, state, diagnostic="", delay=0):
     now = timezone.now()
+    # Serialize with authenticated callbacks before releasing the lease.
+    early = None
+    if job.channel == "email":
+        attempt = Attempt.objects.select_for_update().get(token=job.lease)
+        early = attempt.feedback.filter(kind="delivered").first()
+        if early:
+            state, diagnostic = "accepted", "early_feedback"
     due = now + timedelta(seconds=delay) if state == "retry" else now
     changed = Delivery.objects.filter(
         pk=job.pk, state="sending", lease=job.lease
@@ -96,15 +103,22 @@ def _finish(job, state, diagnostic="", delay=0):
             window.failures = 0
         window.owner = None
         window.save()
+    evidence = {}
+    if early:
+        evidence = {
+            "resolution": f"feedback:{early.pk}",
+            "resolved_by": "mailroom.feedback",
+            "resolved_at": now,
+        }
     Attempt.objects.filter(token=job.lease).update(
-        outcome=state, finished=now, diagnostic=diagnostic
+        outcome=state, finished=now, diagnostic=diagnostic, **evidence
     )
     return state
 
 
 def expire():
     return sum(
-        _finish(job, "unknown", "lease_expired") == "unknown"
+        _finish(job, "unknown", "lease_expired") != "lost"
         for job in Delivery.objects.filter(
             state="sending", due__lte=timezone.now()
         ).iterator()

@@ -26,7 +26,7 @@ class Disputed(Exception):
 
 
 @transaction.atomic
-def _record(tenant, account, event_id, token, kind):
+def _record(tenant, account, event_id, token, kind, *, allow_early=False):
     attempt = (
         Attempt.objects.select_for_update(of=("self",))
         .select_related("delivery__plan")
@@ -37,7 +37,7 @@ def _record(tenant, account, event_id, token, kind):
             delivery__channel="email",
         )
     )
-    if attempt.outcome == "sending":
+    if attempt.outcome == "sending" and not allow_early:
         raise Disputed
     item, created = Feedback.objects.get_or_create(
         tenant=tenant,

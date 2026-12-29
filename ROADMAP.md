@@ -17,6 +17,14 @@ There is no scheduled release date.
   exercises callbacks, an event outbox and Mailroom. CI runs all three
   inspection dispatchers on SQLite and PostgreSQL.
 
+## Milestone 22 · Recovery after worker loss
+
+The [maintenance lab](verification/README.md#milestone-22-worker-interruption)
+now kills and restarts a worker with a simulated Postmark receiver. The
+inspection recovers from authenticated feedback before or after lease expiry.
+Without evidence it remains held. The live sandbox run above retained IDs.
+Public callback validation remains open.
+
 ## Before the first pilot
 
 | Question | Evidence required to proceed |
@@ -24,7 +32,7 @@ There is no scheduled release date.
 | What happens when the sender never learns the message ID? | Lose the response before capturing the ID. Confirm through independently authenticated correlation or retain a hold through repeated sweeps. Verify one submission. |
 | Can another tenant or a stale callback resolve the wrong attempt? | Exercise a public test endpoint with valid, forged, duplicate, delayed and mismatched feedback. Only authenticated evidence for the correct attempt may change state. Verify soft bounces do not create permanent blocks. |
 | Can staff resolve an outage safely? | Assign a tenant operator, agree on an alert age and rehearse the [recovery procedure](docs/use-cases.md#investigate-a-missing-reply). Demonstrate both a confirmed write and a case that must stay held. |
-| Does recovery survive a process exit? | Kill a disposable worker after remote acceptance. Restart it, expire its lease and compare attempts with the receiver journal. The current harness simulates the exit. |
+| Does recovery survive a process exit? | Kill a disposable worker after remote acceptance. Restart it, expire its lease and compare attempts with the receiver journal. Repeat the local process test in the pilot environment. |
 
 ## During the pilot
 

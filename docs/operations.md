@@ -87,3 +87,30 @@ Migration 0008 adds account counters. The optional bridge uses Anymail 15.
 The [recorded sandbox run](../verification/README.md#recorded-sandbox-run)
 verified HubSpot and Postmark acceptance. Public callback delivery and
 production reliability remain untested. The package has no required Rooms dependencies.
+
+## Bounded observation and workload
+
+For an account whose read API can lag behind a write, set
+`MAILROOM_OBSERVE_BACKOFF = {("north", "crm"): (1, 2, 4)}` and run
+`python manage.py mailroom_ops observe --tenant north --max-wait 7`.
+The default wait budget is zero. Configure at most three additional read
+attempts per row with delays of 1 to 60 whole seconds. All rows share the
+sleep budget of up to 60 seconds. Set timeouts on the adapter separately.
+
+A missing result or temporary failure can trigger another read. A provider
+delay reported via `Retryable(after=...)` sets a minimum. If the sweep cannot
+wait, it skips that account for the remainder of the invocation. Honor
+`retry_after` in the scheduler between invocations. An operator decision or
+callback during the wait stops further reads for that attempt.
+
+Output includes the account, original hold cause, status, probe count, seconds
+waited and provider delay. A rejected read does not establish whether the
+write succeeded. Raw provider errors are excluded. Restrict output to staff
+who can access the tenant's attempt identifiers.
+
+Stats reports counts over retained history. Reserve `mailroom.feedback` and
+`mailroom.observe` for automated resolutions. All other resolutions count
+as operator decisions. Decisions per 1,000 use the retained delivery count.
+Mean resolution time measures milliseconds from attempt finish to resolution,
+including zero for early feedback. Empty denominators yield null. Track
+operator minutes separately.
