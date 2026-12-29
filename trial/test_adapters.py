@@ -111,6 +111,7 @@ class Adapters(TransactionTestCase):
                     "subject": "Confirmed",
                     "text": "text",
                     "html": "html",
+                    "feedback": True,
                 },
             },
             ("north", "crm"): {
@@ -158,6 +159,12 @@ class Adapters(TransactionTestCase):
             plan("wrong-tenant", routes, tenant="south")
             self.assertEqual(work()["failed"], 3)
         self.assertEqual(len(mail.outbox), 1)
+        token = mail.outbox[0].extra_headers["X-Mailroom-Attempt"]
+        self.assertTrue(
+            Attempt.objects.filter(
+                token=token, delivery__account="email", outcome="accepted"
+            ).exists()
+        )
         self.assertEqual(mail.outbox[0].body, "Booking 42")
         self.assertEqual(mail.outbox[0].alternatives[0][0], "<b>42</b>")
         self.assertEqual(server.contact["revision"], "2")

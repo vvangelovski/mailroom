@@ -4,7 +4,11 @@
 
 Plan outbound notifications and API calls in Django. If a CRM request times out after an email succeeds, Mailroom keeps the email acknowledged and holds the uncertain request for review.
 
-**Milestone 6 · Development prototype.** Install from a checkout with Python 3.12+ and Django 5.2 or 6.x. Ledgerroom and Backroom are optional. [Configure email, HubSpot, signed webhooks or debug delivery](docs/adapters.md).
+**Milestone 7 · Development prototype.** Install from a checkout with Python 3.12+ and Django 5.2 or 6.x. Ledgerroom and Backroom are optional. [Configure email, HubSpot, signed webhooks or debug delivery](docs/adapters.md).
+
+## Reconcile email feedback
+
+[Configure the optional signed relay](docs/feedback.md) to confirm uncertain attempts and apply hard-bounce or complaint blocks from authenticated provider evidence. The relay translates provider-specific callbacks. Existing senders remain unchanged by default.
 
 ## Try the private inbox
 

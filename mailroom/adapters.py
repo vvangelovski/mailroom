@@ -25,7 +25,10 @@ class Debug:
 
 
 class Email:
-    def __init__(self, *, recipient, subject, text, html=None, from_email=None):
+    def __init__(
+        self, *, recipient, subject, text, html=None, from_email=None, feedback=False
+    ):
+        self.feedback = feedback
         self.recipient = recipient
         self.subject = subject
         self.text = text
@@ -43,6 +46,8 @@ class Email:
                 [address],
                 headers={"X-Mailroom-Key": key},
             )
+            if self.feedback is True:
+                message.extra_headers["X-Mailroom-Attempt"] = str(job.lease)
             if self.html:
                 message.attach_alternative(
                     render_to_string(self.html, job.payload), "text/html"

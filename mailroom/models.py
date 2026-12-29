@@ -101,3 +101,17 @@ class InboxEntry(models.Model):
 
     class Meta:
         indexes = [models.Index(fields=["tenant", "target", "archived_at", "-id"])]
+
+
+class Feedback(models.Model):
+    tenant = models.CharField(max_length=128)
+    account = models.CharField(max_length=128)
+    event_id = models.CharField(max_length=128)
+    attempt = models.ForeignKey(
+        Attempt, on_delete=models.PROTECT, related_name="feedback"
+    )
+    kind = models.CharField(max_length=24)
+    received = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = (("tenant", "account", "event_id"),)
