@@ -1,0 +1,16 @@
+:root{color-scheme:light dark;font:1rem/1.5 system-ui,sans-serif;--accent:light-dark(#2056a8,#94bcff);--line:color-mix(in srgb,currentColor 18%,transparent)}
+main{max-width:46rem;margin:4vh auto;padding:1rem}
+header,nav,form{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+header{justify-content:space-between}
+h1,h2,p{margin:.5rem 0}
+header span{padding:.25rem .8rem;border-radius:2rem;color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+nav{border-bottom:1px solid var(--line);padding-block:.5rem;margin-bottom:1rem}
+a,button,h2 span{color:var(--accent)}
+[aria-current]{font-weight:bold;text-decoration-thickness:2px;text-underline-offset:.35em}
+article{border:1px solid var(--line);padding:1rem 1.3rem;border-radius:.75rem;margin-bottom:1rem;overflow-wrap:anywhere}
+.new{border-left:4px solid var(--accent)}
+time{font-size:.85rem;opacity:.8}
+h2{font-size:1.15rem}
+p{white-space:pre-wrap}
+button{background:transparent;border:1px solid var(--line);border-radius:.5rem;padding:.4rem .7rem;cursor:pointer;font:inherit;font-size:.9rem}
+form{margin-top:1rem}

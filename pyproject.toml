@@ -15,4 +15,4 @@ readme = "README.md"
 include = ["mailroom*"]
 
 [tool.setuptools.package-data]
-mailroom = ["templates/mailroom/*.html", "static/mailroom/*.css"]
+mailroom = ["templates/mailroom/*.html", "static/mailroom/*.css", "static/mailroom/*.js"]

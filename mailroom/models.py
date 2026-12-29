@@ -87,3 +87,17 @@ class PolicyChange(models.Model):
     actor = models.CharField(max_length=128)
     reference = models.CharField(max_length=128)
     created = models.DateTimeField(auto_now_add=True)
+
+
+class InboxEntry(models.Model):
+    delivery = models.OneToOneField(Delivery, on_delete=models.PROTECT)
+    tenant = models.CharField(max_length=128)
+    target = models.CharField(max_length=128)
+    title = models.CharField(max_length=200)
+    body = models.TextField()
+    created = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(null=True)
+    archived_at = models.DateTimeField(null=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["tenant", "target", "archived_at", "-id"])]

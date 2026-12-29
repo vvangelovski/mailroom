@@ -1,0 +1,7 @@
+<section id="inbox-{{ block_id }}"{% if live %} data-live="{{ live }}"{% endif %} aria-label="Inbox">
+{% if records %}
+<h2>Inbox · {{ records.unread }} unread</h2>
+<ul>{% for title in records.titles %}<li>{{ title }}</li>{% endfor %}</ul>
+{% if not is_sample %}<a href="{% url 'mailroom:index' %}">Open inbox</a>{% endif %}
+{% endif %}
+</section>

@@ -1,0 +1,21 @@
+<header><h1>Inbox</h1><span role="status">{{ unread }} unread</span></header>
+<nav aria-label="Folders"><a {% if folder == 'all' %}aria-current="page"{% endif %} href="?folder=all">All</a>
+<a {% if folder == 'unread' %}aria-current="page"{% endif %} href="?folder=unread">Unread</a>
+<a {% if folder == 'archive' %}aria-current="page"{% endif %} href="?folder=archive">Archive</a></nav>
+{% for item in page %}
+<article{% if not item.read_at %} class="new"{% endif %}>
+<time datetime="{{ item.created|date:'c' }}">{{ item.created|date:'SHORT_DATETIME_FORMAT' }}</time>
+<h2>{% if not item.read_at %}<span aria-label="Unread">●</span> {% endif %}{{ item.title }}</h2>
+<p>{{ item.body }}</p>
+<form method="post">{% csrf_token %}
+{% if item.read_at %}<button formaction="{% url 'mailroom:update' item.pk 'unread' %}">Mark unread</button>
+{% else %}<button formaction="{% url 'mailroom:update' item.pk 'read' %}">Mark read</button>{% endif %}
+{% if item.archived_at %}<button formaction="{% url 'mailroom:update' item.pk 'restore' %}">Restore</button>
+{% else %}<button formaction="{% url 'mailroom:update' item.pk 'archive' %}">Archive</button>{% endif %}
+</form></article>
+{% empty %}<p>No messages in this folder.</p>{% endfor %}
+{% if page.has_other_pages %}<nav aria-label="Pages">
+{% if page.has_previous %}<a href="?folder={{ folder }}&amp;page={{ page.previous_page_number }}">Newer</a>{% endif %}
+Page {{ page.number }} of {{ page.paginator.num_pages }}
+{% if page.has_next %}<a href="?folder={{ folder }}&amp;page={{ page.next_page_number }}">Older</a>{% endif %}
+</nav>{% endif %}

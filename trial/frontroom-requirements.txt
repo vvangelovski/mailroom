@@ -1,0 +1,3 @@
+django-backroom @ git+https://github.com/vvangelovski/django-backroom@e949427f2410770aaadf2203f8575b01ddb1a8b1
+frontroom @ git+https://github.com/vvangelovski/frontroom@79f5c96919e12f7189f72eb876dc6f2853521515
+Wagtail==8.1.1

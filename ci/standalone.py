@@ -9,7 +9,13 @@ from django.core.management import call_command
 
 assert find_spec("ledgerroom") is None
 assert find_spec("backroom") is None
+assert find_spec("frontroom") is None
 for asset in (
+    "templates/mailroom/inbox.html",
+    "templates/mailroom/inbox_list.html",
+    "templates/mailroom/frontroom.html",
+    "static/mailroom/inbox.js",
+    "static/mailroom/inbox.css",
     "templates/mailroom/operations.html",
     "templates/mailroom/detail.html",
     "static/mailroom/operations.css",

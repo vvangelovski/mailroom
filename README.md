@@ -4,7 +4,16 @@
 
 Plan outbound notifications and API calls in Django. If a CRM request times out after an email succeeds, Mailroom keeps the email acknowledged and holds the uncertain request for review.
 
-**Milestone 5 · Development prototype.** Install from a checkout with Python 3.12+ and Django 5.2 or 6.x. Ledgerroom and Backroom are optional. [Configure email, HubSpot, signed webhooks or debug delivery](docs/adapters.md).
+**Milestone 6 · Development prototype.** Install from a checkout with Python 3.12+ and Django 5.2 or 6.x. Ledgerroom and Backroom are optional. [Configure email, HubSpot, signed webhooks or debug delivery](docs/adapters.md).
+
+## Try the private inbox
+
+[Inbox setup and optional Frontroom block](docs/inbox.md) · Members can read, archive and restore messages. The unread count refreshes every 20 seconds while the page is active. From a checkout, run this Django-only demo and use the temporary login printed in the terminal.
+
+```sh
+python -m pip install .
+python -m trial.inbox_demo
+```
 
 ## Respect notification preferences
 
