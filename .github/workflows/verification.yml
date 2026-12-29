@@ -1,0 +1,87 @@
+name: Provider verification
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sandbox:
+        description: Send synthetic inspections to dedicated test accounts
+        type: boolean
+        default: false
+  schedule:
+    - cron: '17 6 * * 2'
+permissions:
+  contents: read
+jobs:
+  simulation:
+    if: github.event_name != 'schedule' || vars.VERIFY_WEEKLY == 'enabled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r verification/requirements.txt
+      - run: python -m django test verification.tests --settings=verification.settings
+      - run: python -m verification.runner --report simulation.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: provider-simulation
+          path: simulation.json
+      - uses: actions/checkout@v6
+        with:
+          repository: vvangelovski/django-roomkit
+          ref: 219a6588b1455762732489cac483fb8066a096af
+          path: roomkit
+          persist-credentials: false
+      - run: python -m pip install -r roomkit/examples/maintenance/requirements-rooms.txt 'psycopg[binary]==3.3.11'
+      - run: sh verification/maintenance.sh roomkit
+      - run: sh verification/maintenance.sh roomkit
+        env:
+          LAB_POSTGRES: "1"
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: postgres
+  sandbox:
+    needs: simulation
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.sandbox) ||
+      (github.event_name == 'schedule' && vars.VERIFY_WEEKLY == 'enabled'))
+    environment: provider-sandbox
+    concurrency: mailroom-provider-sandbox
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r verification/requirements.txt
+      - run: python -m verification.runner --sandbox --report sandbox.json
+        env:
+          VERIFY_MODE: sandbox
+          VERIFY_HUBSPOT_TOKEN: ${{ secrets.VERIFY_HUBSPOT_TOKEN }}
+          VERIFY_POSTMARK_TOKEN: ${{ secrets.VERIFY_POSTMARK_TOKEN }}
+          VERIFY_HUBSPOT_ID: ${{ vars.VERIFY_HUBSPOT_ID }}
+          VERIFY_POSTMARK_ID: ${{ vars.VERIFY_POSTMARK_ID }}
+          VERIFY_SENDER: ${{ vars.VERIFY_SENDER }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: provider-sandbox
+          path: sandbox.json
+          retention-days: 7
