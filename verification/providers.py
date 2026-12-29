@@ -8,6 +8,7 @@ import os
 import time
 from collections import Counter
 from contextlib import contextmanager
+from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
@@ -155,6 +156,7 @@ class World:
         self.contacts = {}
         self.receipts = {}
         self.journal = []
+        self.responses = []
         self.visible = fault not in ("delayed", "lost_reply")
         self.identity = json.dumps(["north", self.run], separators=(",", ":"))
 
@@ -163,11 +165,14 @@ class World:
         def send(session, request, **kwargs):
             return self.postmark(session, request)
 
+        # CPython 3.12 resolves HTTPSConnection by name inside its constructor.
+        # Replace only the adapter's binding so real TLS clients still work.
+        client = SimpleNamespace(
+            HTTPSConnection=lambda *a, **kw: Transport(self, *a, **kw),
+            HTTPException=http.client.HTTPException,
+        )
         with (
-            patch(
-                "http.client.HTTPSConnection",
-                lambda *a, **kw: Transport(self, *a, **kw),
-            ),
+            patch("mailroom.adapters.http", SimpleNamespace(client=client)),
             patch.object(requests.Session, "send", send),
         ):
             yield
@@ -218,6 +223,9 @@ class World:
             try:
                 conn.request("POST", transport.path, transport.body, transport.headers)
                 resp = conn.getresponse()
+                self.responses.append(
+                    {"operation": "hubspot_" + action, "status": resp.status}
+                )
                 data = resp.read(1048577)
                 if action == "upsert" and 200 <= resp.status < 300:
                     result = json.loads(data)
@@ -297,7 +305,16 @@ class World:
                     "To": RECIPIENT,
                 }
             ).encode()
-        if response.status_code == 200 and response.json()["ErrorCode"] == 0:
+        entry = {"operation": "postmark_send", "status": response.status_code}
+        self.responses.append(entry)
+        try:
+            result = response.json()
+        except ValueError:
+            return response
+        code = result.get("ErrorCode") if isinstance(result, dict) else None
+        if type(code) is int:
+            entry["error_code"] = code
+        if response.status_code == 200 and code == 0:
             message_id = str(UUID(response.json()["MessageID"]))
             self.receipts[message_id] = attempt
             self.applied("email", message_id)

@@ -368,6 +368,7 @@ def run(fault, submit=standalone, sandbox=None):
                 sandbox.last_evidence = {
                     "run": world.run,
                     "calls": dict(world.calls),
+                    "responses": world.responses,
                     "observed_effects": dict(world.effects),
                     "states": dict(Delivery.objects.values_list("account", "state")),
                 }
