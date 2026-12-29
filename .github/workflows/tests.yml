@@ -3,6 +3,18 @@ on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
+  smtp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements.txt
+      - run: python -m pip install 'Django>=6.1,<7'
+      - run: python -m django test trial.test_smtp --settings=trial.settings
   comparison:
     runs-on: ubuntu-latest
     timeout-minutes: 10

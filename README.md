@@ -4,7 +4,13 @@
 
 Plan outbound notifications and API calls in Django. If a CRM request times out after an email succeeds, Mailroom keeps the email acknowledged and holds the uncertain request for review.
 
-**Milestone 8 · Development prototype.** Install from a checkout with Python 3.12+ and Django 5.2 or 6.x. Ledgerroom and Backroom are optional. [Configure email, HubSpot, signed webhooks or debug delivery](docs/adapters.md).
+**Milestone 9 · Development prototype.** Install from a checkout with Python 3.12+ and Django 5.2 or 6.x. Ledgerroom and Backroom are optional. [Configure email, HubSpot, signed webhooks or debug delivery](docs/adapters.md).
+
+## Distinguish SMTP failures
+
+[SMTP outcomes](docs/adapters.md#smtp-outcomes) separate definite temporary
+and permanent refusals from missing acknowledgments. A lost final reply
+holds the attempt for reconciliation.
 
 ## Schedule or cancel deliveries
 

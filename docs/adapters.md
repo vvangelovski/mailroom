@@ -112,3 +112,33 @@ Register a class or its dotted path. The worker instantiates it with the options
 ## Verification
 
 Run `python -m django test trial.test_adapters --settings=trial.settings`. The tests direct HTTP connections to a loopback server and use Django's in-memory email backend. Run `sh ci/mailpit.sh` with Podman for the separate SMTP replay test. Both use synthetic data.
+
+## SMTP outcomes
+
+With Django's built-in SMTP backend the Email adapter opens the connection
+before submitting a single recipient. This separates connection faults from
+an ambiguous failure while sending.
+
+| Observation | Worker outcome |
+| --- | --- |
+| Connection refused or timed out during open | Retry with the account's backoff and attempt limit |
+| Explicit 4xx SMTP refusal at login, sender, recipient or DATA | Retry |
+| Explicit 5xx refusal, unsupported SMTP feature or invalid TLS certificate | Failed |
+| Disconnect or timeout during submission without a definite reply | Unknown, hold for evidence |
+| Accepted DATA followed by disconnect on QUIT | Accepted |
+
+A retry still respects expiration and current preferences. Accepted means
+the SMTP server took responsibility. It does not prove delivery to the
+recipient. No SMTP reply text or address is written to attempt diagnostics.
+Existing unknown attempts are unchanged. Custom backends retain their own
+semantics. An unclassified exception there remains unknown.
+
+For a new adapter, raise Retryable only when no write could have happened
+or a definite temporary rejection was received. Raise Rejected for definite
+permanent failures. Use Uncertain when a write might have succeeded.
+Implement observed(job) only when an independent read can prove the intended
+effect. A negative or unavailable read alone cannot authorize a resend.
+
+Run `python -m django test trial.test_smtp --settings=trial.settings` to
+exercise scripted loopback SMTP refusals and dropped replies. Connection
+and authentication failures are injected at the backend boundary.

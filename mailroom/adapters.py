@@ -14,6 +14,7 @@ from django.core.mail import EmailMultiAlternatives
 from django.core.validators import validate_email
 from django.template.loader import render_to_string
 
+from .smtp import send_email
 from .destinations import Rejected, Retryable, Uncertain
 
 
@@ -54,8 +55,7 @@ class Email:
                 )
         except Exception as exc:
             raise Rejected() from exc
-        if message.send() != 1:
-            raise Uncertain()
+        send_email(message)
 
 
 def request(url, method, headers, body, timeout):
