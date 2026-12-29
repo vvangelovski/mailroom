@@ -19,7 +19,7 @@ def main():
     from django.core.wsgi import get_wsgi_application
 
     from mailroom.destinations import Rejected, Retryable
-    from mailroom.planner import Route, enqueue
+    from mailroom.planner import Notification, Route, enqueue
     from mailroom.worker import work
 
     if settings.DATABASES["default"]["NAME"] != ":memory:":
@@ -50,6 +50,24 @@ def main():
                 ]
             ],
         )
+
+    enqueue(
+        tenant="north",
+        source="booking",
+        event_id="newsletter-1",
+        event={},
+        routes=lambda: [
+            Notification(
+                "news-v1",
+                "email",
+                "newsletter",
+                "member:9",
+                {},
+                topic="news",
+                channel="email",
+            )
+        ],
+    )
 
     def simulate(job):
         if job.account == "CRM" and job.plan.event_id.endswith("6"):

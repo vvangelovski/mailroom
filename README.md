@@ -4,7 +4,11 @@
 
 Plan outbound notifications and API calls in Django. If a CRM request times out after an email succeeds, Mailroom keeps the email acknowledged and holds the uncertain request for review.
 
-**Milestone 4 · Development prototype.** Install from a checkout with Python 3.12+ and Django 5.2 or 6.x. Ledgerroom and Backroom are optional. [Configure email, HubSpot, signed webhooks or debug delivery](docs/adapters.md).
+**Milestone 5 · Development prototype.** Install from a checkout with Python 3.12+ and Django 5.2 or 6.x. Ledgerroom and Backroom are optional. [Configure email, HubSpot, signed webhooks or debug delivery](docs/adapters.md).
+
+## Respect notification preferences
+
+Use [Notification routes](docs/preferences.md) for recipient-facing messages. They require opt-in by default. Mailroom checks again when claiming work, including retries. The dashboard shows suppressed deliveries and the reason. Ordinary Route objects, including existing email routes, stay outside this policy until you migrate them.
 
 ## Inspect deliveries in Backroom
 
@@ -23,7 +27,7 @@ Run `python -m pip install .`, add `"mailroom"` to `INSTALLED_APPS` and run `pyt
 
 ```python
 from django.db import transaction
-from mailroom.planner import Route, enqueue
+from mailroom.planner import Notification, Route, enqueue
 
 with transaction.atomic():
     # Save the reservation here.
@@ -33,7 +37,8 @@ with transaction.atomic():
         event_id="confirmed-42",
         event={"kind": "confirmed", "reservation": 42},
         routes=lambda: [
-            Route("v1", "email", "confirm", "member:9", {"reservation": 42}),
+            Notification("v1", "email", "confirm", "member:9", {"reservation": 42},
+                         channel="email", topic="confirmations"),
             Route("v1", "crm", "upsert", "member:9",
                   {"revision": 7, "properties": {"last_booking": "42"}}),
         ],

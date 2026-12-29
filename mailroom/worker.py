@@ -9,7 +9,7 @@ from django.utils import timezone
 from django.db.models import Exists, OuterRef, Q
 from .models import Attempt, Delivery, Window
 from .destinations import dispatch, policy, Retryable, Rejected, Policy
-from .planner import validate
+from .preferences import check, validate
 
 
 @transaction.atomic
@@ -30,6 +30,13 @@ def _claim(registered=False):
     )
     if job is None:
         return None
+    reason = check(job)
+    if reason:
+        job.state = "suppressed"
+        job.suppression = reason
+        job.payload = {}
+        job.save(update_fields=["state", "suppression", "payload"])
+        return job
     job.state = "sending"
     job.lease = uuid4()
     if registered:
@@ -88,6 +95,9 @@ def work(send=dispatch, limit=100):
         job = _claim(send is dispatch)
         if job is None:
             break
+        if job.state == "suppressed":
+            counts["suppressed"] = counts.get("suppressed", 0) + 1
+            continue
         options = policy(job) if send is dispatch else Policy()
         diagnostic = ""
         delay = 0

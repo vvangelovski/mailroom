@@ -71,7 +71,15 @@ class MailroomMixin:
         if request.method != "GET":
             return HttpResponseNotAllowed(["GET"])
         tenant, jobs = self._mailroom_scope(request)
-        states = ("failed", "unknown", "ready", "retry", "sending", "accepted")
+        states = (
+            "failed",
+            "unknown",
+            "ready",
+            "retry",
+            "sending",
+            "accepted",
+            "suppressed",
+        )
         state = request.GET.get("state", "")
         if state and state not in states:
             raise Http404
@@ -85,6 +93,7 @@ class MailroomMixin:
                 failed=Count("pk", filter=Q(state="failed")),
                 unknown=Count("pk", filter=Q(state="unknown")),
                 retry=Count("pk", filter=Q(state="retry")),
+                suppressed=Count("pk", filter=Q(state="suppressed")),
                 accepted=Count("pk", filter=Q(state="accepted")),
             )
             .order_by("account")

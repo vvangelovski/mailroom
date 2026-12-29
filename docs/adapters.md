@@ -1,6 +1,6 @@
 # Delivery adapters
 
-Mailroom needs only Django. Ledgerroom, Backroom and the other Roomkit packages are optional. Stop old workers, migrate the default database through 0002 and restart with consistent settings. A legacy MAILROOM_SEND callback takes precedence and bypasses the registry, including its account limits.
+Mailroom needs only Django. Ledgerroom, Backroom and the other Roomkit packages are optional. Stop old workers, migrate the default database through 0004 and restart with consistent settings. A legacy MAILROOM_SEND callback takes precedence and bypasses the registry, including its account limits.
 
 ## Start with a dry run
 
@@ -55,14 +55,15 @@ MAILROOM_DESTINATIONS = {
 }
 ```
 
-A route callable for the above configuration can return this list.
+A route callable for the above configuration can return this list. The email needs a [preference](preferences.md) for confirmations.
 
 ```python
-from mailroom.planner import Route
+from mailroom.planner import Notification, Route
 
 def routes():
     return [
-        Route("v1", "email", "confirm", "member:9", {"reservation": 42}),
+        Notification("v1", "email", "confirm", "member:9", {"reservation": 42},
+                     channel="email", topic="confirmations"),
         Route("v1", "crm", "upsert", "member:9",
               {"revision": 7, "properties": {"last_booking": "42"}}),
         Route("v1", "partner", "notify", "desk", {"reservation": 42}),

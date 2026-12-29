@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from django.db import transaction
 from .models import Plan, Delivery
+from .preferences import check, validate
 
 
 @dataclass(frozen=True)
@@ -17,12 +18,11 @@ class Route:
     payload: dict
 
 
-def validate(*values):
-    if any(
-        not isinstance(v, str) or not v.strip() or len(v) > 128 or "\0" in v
-        for v in values
-    ):
-        raise ValueError("Identifiers must be nonblank strings up to 128 characters")
+@dataclass(frozen=True, kw_only=True)
+class Notification(Route):
+    channel: str
+    topic: str
+    default_enabled: bool = False
 
 
 @transaction.atomic
@@ -45,16 +45,24 @@ def enqueue(*, tenant, source, event_id, event, routes):
             if not isinstance(route.payload, dict):
                 raise ValueError("Expected a JSON object")
             json.dumps(route.payload, allow_nan=False)
-            jobs.append(
-                Delivery(
-                    plan=plan,
-                    rule=route.rule,
-                    account=route.account,
-                    operation=route.operation,
-                    target=route.target,
-                    payload=route.payload,
-                )
+            job = Delivery(
+                plan=plan,
+                rule=route.rule,
+                account=route.account,
+                operation=route.operation,
+                target=route.target,
+                payload=route.payload,
             )
+            if isinstance(route, Notification):
+                validate(route.channel, route.topic)
+                job.channel = route.channel
+                job.topic = route.topic
+                job.default_enabled = route.default_enabled
+                job.suppression = check(job)
+                if job.suppression:
+                    job.state = "suppressed"
+                    job.payload = {}
+            jobs.append(job)
         Delivery.objects.bulk_create(jobs)
     return plan
 

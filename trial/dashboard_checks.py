@@ -123,3 +123,30 @@ class Operations(TransactionTestCase):
         self.assertEqual(self.client.post(self.detail, self.data).status_code, 403)
         self.operator.user_permissions.clear()
         self.assertEqual(self.client.get(self.detail).status_code, 403)
+
+    def test_suppression_is_visible_and_terminal(self):
+        from mailroom.planner import Notification
+
+        job = enqueue(
+            tenant="north",
+            source="booking",
+            event_id="held",
+            event={},
+            routes=lambda: [
+                Notification(
+                    "v1",
+                    "email",
+                    "send",
+                    "private-target",
+                    {},
+                    channel="email",
+                    topic="news",
+                )
+            ],
+        ).deliveries.get()
+        url = reverse("ops:mailroom_detail", args=[job.pk])
+        self.assertContains(self.client.get(self.url, {"state": "suppressed"}), url)
+        detail = self.client.get(url)
+        self.assertContains(detail, "No opt-in recorded")
+        self.assertNotContains(detail, "Record verified outcome")
+        self.assertEqual(self.client.post(url, self.data).status_code, 404)

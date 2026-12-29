@@ -4,7 +4,7 @@ The integration is optional. Mailroom uses Django alone for planning and dispatc
 
 ## Installation
 
-Install Mailroom and Backroom in a project with Django admin, sessions, authentication, messages, CSRF protection, static files and app template discovery. The demo pins a tested Backroom revision in [trial/backroom-requirements.txt](../trial/backroom-requirements.txt). Include both `mailroom` and `backroom` in INSTALLED_APPS. Run migrations through Mailroom 0003 and collect static files for deployment.
+Install Mailroom and Backroom in a project with Django admin, sessions, authentication, messages, CSRF protection, static files and app template discovery. The demo pins a tested Backroom revision in [trial/backroom-requirements.txt](../trial/backroom-requirements.txt). Include both `mailroom` and `backroom` in INSTALLED_APPS. Run migrations through Mailroom 0004 and collect static files for deployment.
 
 Mount the mixin before your AdminSite class. The following assumes your application already provides a membership lookup that verifies the current user and active workspace on every request.
 
@@ -31,6 +31,8 @@ urlpatterns = [path("ops/", site_urls(site))]
 Link to `ops:mailroom_operations` or add `/ops/mailroom/operations/` to the Backroom sidebar. See [demo settings](../trial/dashboard_settings.py). Never take the tenant directly from a query parameter. The demo uses fixed usernames solely for synthetic data.
 
 The site checks active staff access. A viewer also needs a tenant returned by the site and the Django permission `mailroom.view_delivery`. A decision requires `mailroom.change_delivery` and explicit approval from mailroom_can_reconcile. Both hooks deny access by default. Keep raw Delivery, Plan, Window and Attempt models out of unrestricted admin views.
+
+Suppressed deliveries are terminal. Open one to see its channel, topic and [decision reason](preferences.md). No reconciliation action is available for suppression.
 
 ## Investigate an uncertain delivery
 

@@ -37,3 +37,35 @@ plan = enqueue(
 seen = []
 assert work(lambda job: seen.append(job.plan_id))["accepted"] == 1
 assert seen == [plan.pk]
+
+from mailroom.planner import Notification  # noqa: E402
+from mailroom.preferences import set_preference  # noqa: E402
+
+set_preference(
+    tenant="shop",
+    target="member:9",
+    channel="email",
+    topic="news",
+    enabled=False,
+    actor="member:9",
+    reference="demo",
+)
+blocked = enqueue(
+    tenant="shop",
+    source="orders",
+    event_id="43",
+    event={},
+    routes=lambda: [
+        Notification(
+            "news",
+            "smtp",
+            "send",
+            "member:9",
+            {},
+            channel="email",
+            topic="news",
+            default_enabled=True,
+        )
+    ],
+)
+assert blocked.deliveries.get().suppression == "opted_out"

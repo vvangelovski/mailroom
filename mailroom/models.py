@@ -20,6 +20,19 @@ class Delivery(models.Model):
     operation = models.CharField(max_length=128)
     target = models.CharField(max_length=128)
     payload = models.JSONField()
+    channel = models.CharField(max_length=128, blank=True, default="")
+    topic = models.CharField(max_length=128, blank=True, default="")
+    default_enabled = models.BooleanField(default=False)
+    suppression = models.CharField(
+        max_length=48,
+        blank=True,
+        default="",
+        choices=[
+            ("opted_out", "Recipient opted out"),
+            ("no_opt_in", "No opt-in recorded"),
+            ("channel_block", "Channel blocked"),
+        ],
+    )
     state = models.CharField(max_length=16, default="ready")
     attempts = models.PositiveIntegerField(default=0)
     due = models.DateTimeField(default=timezone.now)
@@ -50,3 +63,27 @@ class Window(models.Model):
 
     class Meta:
         unique_together = (("tenant", "account"),)
+
+
+class PolicyEntry(models.Model):
+    """Current preference or one independent reason for a channel block."""
+
+    tenant = models.CharField(max_length=128)
+    target = models.CharField(max_length=128)
+    channel = models.CharField(max_length=128)
+    kind = models.CharField(max_length=16)
+    name = models.CharField(max_length=128)
+    active = models.BooleanField()
+
+    class Meta:
+        unique_together = (("tenant", "target", "channel", "kind", "name"),)
+
+
+class PolicyChange(models.Model):
+    entry = models.ForeignKey(
+        PolicyEntry, on_delete=models.PROTECT, related_name="changes"
+    )
+    active = models.BooleanField()
+    actor = models.CharField(max_length=128)
+    reference = models.CharField(max_length=128)
+    created = models.DateTimeField(auto_now_add=True)
