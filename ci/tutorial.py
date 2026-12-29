@@ -8,7 +8,7 @@ import sys
 root = Path(__file__).resolve().parents[1]
 doc = root / "docs/getting-started.md"
 code = re.findall(r"^```python\n(.*?)^```", doc.read_text(), re.M | re.S)
-if len(code) < 4 or sys.flags.optimize:
+if len(code) < 5 or sys.flags.optimize:
     raise SystemExit("Expected executable tutorial with assertions enabled")
 for page in [root / "README.md", *doc.parent.glob("*.md")]:
     for url in re.findall(r"\]\(([^)]+)\)", page.read_text()):

@@ -1,6 +1,6 @@
 # Delivery windows and cancellation
 
-Stop old workers before migrating through 0007_delivery_windows. Upgrade
+Stop old workers before migrating through 0008_account_limits. Upgrade
 producers and workers together. Older workers cannot enforce deadlines.
 Existing deliveries have no window and keep their current due times.
 

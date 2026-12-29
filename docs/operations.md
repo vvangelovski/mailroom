@@ -1,6 +1,6 @@
 # Operating Mailroom
 
-[First delivery](getting-started.md) uses only Django. Upgrade through 0007
+[First delivery](getting-started.md) uses only Django. Upgrade through 0008
 with older workers stopped. These tools run on the default database.
 Use PostgreSQL for concurrent workers. Restrict command access to authorized
 operators. Use a private queue database and keep payloads minimal.
@@ -67,7 +67,7 @@ finished. Test with synthetic signals before enabling real traffic.
 
 ## Compatibility
 
-The planner, worker, decisions, metrics and observe APIs are provisional.
-No new database migration beyond 0007. The optional bridge uses Anymail 15.
+See the [supported entry points](providers.md) for the application contract.
+Migration 0008 adds account counters. The optional bridge uses Anymail 15.
 Tests cover simulated providers and local SMTP. Live ESP and HubSpot
 accounts remain unverified. The package has no required Rooms dependencies.

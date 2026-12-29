@@ -77,3 +77,24 @@ print("Two destinations accepted, two calls")
 
 Next configure [adapters](adapters.md), [delivery windows](scheduling.md)
 and [operations](operations.md). Never send external traffic inside the planner.
+
+## Register a provider
+
+```python
+from mailroom.api import Adapter, Policy
+
+class Warehouse:
+    def deliver(self, message):
+        received.append(message.idempotency_key)
+
+settings.MAILROOM_DESTINATIONS = {
+    ("north", "api"): {"adapter": Adapter, "options": {"provider": Warehouse()},
+                       "policy": {"quota": 10, "period": 60, "failure_limit": 3}}
+}
+enqueue(tenant="north", source="shop", event_id="43", event={"order":43},
+        routes=lambda: [Route("v1","api","sync","order:43",{"id":43})])
+assert work()["accepted"] == 1
+assert len(received[-1]) == 64
+```
+
+See [provider conformance and upgrades](providers.md).
