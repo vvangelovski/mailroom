@@ -87,7 +87,9 @@ class Simulation:
                 "Webhooks": [
                     {
                         "Url": ORIGIN + "/delivery",
-                        "MessageStream": "outbound",
+                        "MessageStream": "other"
+                        if self.fault == "stream"
+                        else "outbound",
                         "HttpAuth": {"Username": "postmark"},
                         "Status": "unverified"
                         if self.fault == "unverified"
@@ -137,7 +139,67 @@ class Simulation:
         return response
 
 
-class RecoveryLab(InspectionProcess):
+class IsolationCases:
+    def test_evidence_isolation(self):
+        from mailroom.contrib.postmark import _confirm
+        from mailroom.feedback import Disputed
+
+        from .interruption import SOURCE
+
+        service = self.service()
+        proc, payload = self.begin()
+        self.interrupt(proc)
+        self.restart()
+        token = payload["Metadata"]["mr_attempt"]
+        stale = str(uuid4())
+        event = {
+            "RecordType": "Delivery",
+            "Recipient": payload["To"],
+            "Metadata": payload["Metadata"],
+            "MessageID": str(uuid4()),
+        }
+
+        def control(method, key=token):
+            return service.invoke("/attempt", method, service.relay.bearer, token=key)
+
+        def post(data):
+            return service.invoke(
+                "/delivery", "POST", service.relay.basic, data
+            ).status_code
+
+        self.assertEqual(control("PUT").status_code, 201)
+        self.addCleanup(control, "DELETE")
+        self.assertEqual(
+            post(dict(event, Metadata=dict(event["Metadata"], mr_attempt=stale))), 200
+        )
+        self.assertEqual(control("GET").status_code, 204)
+        self.assertEqual(control("DELETE", stale).status_code, 404)
+        self.assertEqual(post(event), 200)
+        self.assertEqual(post(event), 200)
+        conflict = dict(event, MessageID=str(uuid4()))
+        self.assertEqual(post(conflict), 409)
+        evidence = control("GET").json()
+        self.assertEqual(evidence, event)
+        with self.assertRaises(ValueError):
+            _confirm("lab", dict(SOURCE, tenant="south"), evidence)
+        with self.assertRaises(ValueError):
+            _confirm(
+                "lab",
+                SOURCE,
+                dict(evidence, Metadata=dict(event["Metadata"], mr_proof="0" * 64)),
+            )
+        self.assertFalse(Feedback.objects.exists())
+        self.assertEqual(Delivery.objects.get().state, "unknown")
+        for _ in range(2):
+            _confirm("lab", SOURCE, evidence)
+        with self.assertRaises(Disputed):
+            _confirm("lab", SOURCE, conflict)
+        self.assertEqual(Feedback.objects.count(), 1)
+        self.assertEqual(Delivery.objects.get().state, "accepted")
+        self.assertEqual(control("DELETE").status_code, 204)
+
+
+class RecoveryLab(IsolationCases, InspectionProcess):
     def service(self):
         return Simulation()
 
@@ -145,6 +207,70 @@ class RecoveryLab(InspectionProcess):
         token = service.event["Metadata"]["mr_attempt"]
         result = service.invoke("/attempt", "GET", service.relay.bearer, token=token)
         self.assertEqual(result.status_code, 404)
+
+    def test_preflight_workflow(self):
+        from .live_recovery import LiveRecovery
+
+        service = self.service()
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "report.json"
+            env = dict(
+                ENV,
+                VERIFY_REPORT=str(path),
+                VERIFY_MODE="sandbox-recovery",
+                VERIFY_PREFLIGHT_ONLY="true",
+            )
+            with (
+                patch.dict("os.environ", env),
+                patch(
+                    "verification.live_recovery.requests.Session", return_value=service
+                ),
+            ):
+                LiveRecovery.test_postmark(self)
+            report = json.loads(path.read_text())
+        self.assertTrue(report["preflight_only"])
+        self.assertEqual((service.writes, report["submissions"]), (0, 0))
+
+    def test_zero_send(self):
+        service = self.service()
+        recovery = Recovery(ENV, service)
+        recovery.check_relay()
+        self.assertTrue(recovery.report["preflight_only"])
+        self.assertEqual((service.writes, recovery.report["submissions"]), (0, 0))
+        self.assertEqual(
+            service.invoke(
+                "/attempt",
+                "GET",
+                service.relay.bearer,
+                token=recovery.reader["X-Attempt"],
+            ).status_code,
+            404,
+        )
+
+    def test_denied_and_busy(self):
+        service = self.service()
+        wrong = Recovery(dict(ENV, VERIFY_CALLBACK_KEY="c" * 40), service)
+        with self.assertRaises(ValueError):
+            wrong.check_relay()
+        self.assertEqual(wrong.report["http_status"], 403)
+        token = str(uuid4())
+        self.assertEqual(
+            service.invoke(
+                "/attempt", "PUT", service.relay.bearer, token=token
+            ).status_code,
+            201,
+        )
+        busy = Recovery(ENV, service)
+        with self.assertRaises(ValueError):
+            busy.check_relay()
+        self.assertEqual(busy.report["http_status"], 409)
+        self.assertEqual(
+            service.invoke(
+                "/attempt", "DELETE", service.relay.bearer, token=token
+            ).status_code,
+            204,
+        )
+        self.assertEqual(service.writes, 0)
 
     def test_recovery(self):
         service = self.service()
@@ -214,6 +340,15 @@ class RelayTests(SimpleTestCase):
                 Recovery(ENV, service).preflight()
             self.assertEqual(service.writes, 0)
 
+    def test_stream(self):
+        service = Simulation()
+        service.fault = "stream"
+        experiment = Recovery(ENV, service)
+        with self.assertRaises(AssertionError):
+            experiment.check_relay()
+        self.assertEqual(experiment.report["webhook_issue"], "stream")
+        self.assertEqual(service.writes, 0)
+
     def test_credentials_and_expiry(self):
         s = Simulation()
         token = str(uuid4())
@@ -246,3 +381,28 @@ class RelayTests(SimpleTestCase):
         s.relay.deadline = 0
         self.assertEqual(control("GET"), 404)
         self.assertIsNone(s.relay.event)
+
+
+class ProbeTests(SimpleTestCase):
+    def test_isolation_guard_and_transport(self):
+        from .isolation import Probe
+
+        env = {
+            "ISOLATION_ORIGIN": ORIGIN,
+            "ISOLATION_PASSWORD": "b" * 40,
+            "ISOLATION_KEY": "a" * 40,
+        }
+        with requests.Session() as session:
+            for wrong in (
+                {"VERIFY_CALLBACK_URL": ORIGIN + "/"},
+                {"ISOLATION_ORIGIN": "http://example.org"},
+                {"ISOLATION_KEY": "b" * 40},
+            ):
+                with self.assertRaises(ValueError):
+                    Probe(session, {**env, **wrong})
+            probe = Probe(session, env)
+            with patch.object(session, "request") as request:
+                probe.invoke("/attempt", "GET", probe.bearer, token="test")
+                self.assertEqual(request.call_args.args, ("GET", ORIGIN + "/attempt"))
+                self.assertFalse(request.call_args.kwargs["allow_redirects"])
+                self.assertFalse(session.trust_env)

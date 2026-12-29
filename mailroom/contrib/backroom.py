@@ -1,22 +1,21 @@
 """Opt-in views for an AdminSite mounted through backroom.site_urls."""
 
 from django import forms
+from django.core import signing
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.db.models import Count, Q
 from django.http import Http404, HttpResponseNotAllowed, HttpResponseRedirect
 from django.shortcuts import get_object_or_404
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
-from django.utils import timezone
 from django.views.decorators.csrf import csrf_protect
 
-from mailroom.models import Attempt, Delivery, Window
+from mailroom.models import Attempt, Delivery
+from mailroom.operations import decisions, metrics
 from mailroom.worker import reconcile
 
 
-class Decision(forms.Form):
-    token = forms.UUIDField(widget=forms.HiddenInput)
+class Evidence(forms.Form):
     outcome = forms.ChoiceField(
         choices=[
             ("", "Select a verified outcome"),
@@ -29,9 +28,18 @@ class Decision(forms.Form):
         label="Evidence reference",
         help_text="Use a ticket or receipt ID. Keep secrets out.",
     )
+    justification = forms.CharField(
+        max_length=128,
+        label="Why does this evidence establish the outcome?",
+        help_text="Do not include personal data or credentials.",
+    )
     verified = forms.BooleanField(
         label="I checked the destination and the previous worker has stopped."
     )
+
+
+class Decision(Evidence):
+    token = forms.UUIDField(widget=forms.HiddenInput)
 
 
 class MailroomMixin:
@@ -53,6 +61,11 @@ class MailroomMixin:
                 "mailroom/operations/<int:pk>/",
                 self.admin_view(csrf_protect(self.mailroom_detail)),
                 name="mailroom_detail",
+            ),
+            path(
+                "mailroom/operations/batch/",
+                self.admin_view(csrf_protect(self.mailroom_batch)),
+                name="mailroom_batch",
             ),
             *super().get_urls(),
         ]
@@ -86,43 +99,29 @@ class MailroomMixin:
         if state and state not in states:
             raise Http404
         account = request.GET.get("account", "")
-        now = timezone.now()
-        windows = {row.account: row for row in Window.objects.filter(tenant=tenant)}
-        totals = list(
-            jobs.values("account")
-            .annotate(
-                total=Count("pk"),
-                failed=Count("pk", filter=Q(state="failed")),
-                unknown=Count("pk", filter=Q(state="unknown")),
-                retry=Count("pk", filter=Q(state="retry")),
-                expired=Count("pk", filter=Q(state="expired")),
-                cancelled=Count("pk", filter=Q(state="cancelled")),
-                suppressed=Count("pk", filter=Q(state="suppressed")),
-                accepted=Count("pk", filter=Q(state="accepted")),
-            )
-            .order_by("account")
-        )
-        for item in totals:
-            window = windows.get(item["account"])
-            item["condition"] = "Available"
-            if window and window.owner:
-                item["condition"] = "In use"
-            elif window and window.available > now:
-                item["condition"] = "Cooling down"
-            elif item["failed"] or item["unknown"]:
-                item["condition"] = "Review"
+        report = metrics(tenant)
         if account:
             jobs = jobs.filter(account=account)
         if state:
             jobs = jobs.filter(state=state)
         jobs = jobs.select_related("plan").order_by("-pk")
+        bulk = bool(
+            state == "unknown"
+            and account
+            and self.mailroom_can_reconcile(request, tenant)
+            and request.user.has_perm("mailroom.change_delivery")
+        )
+        if bulk:
+            jobs = jobs.prefetch_related("attempt_set")
         return TemplateResponse(
             request,
             "mailroom/operations.html",
             {
                 "title": "Delivery operations",
                 "tenant": tenant,
-                "totals": totals,
+                "totals": report["accounts"],
+                "report": report,
+                "batch_form": Evidence() if bulk else None,
                 "page": Paginator(jobs, 30).get_page(request.GET.get("page")),
                 "states": states,
                 "state": state,
@@ -160,6 +159,7 @@ class MailroomMixin:
                         accepted=values["outcome"] == "yes",
                         reference=values["evidence"],
                         actor=str(request.user.pk),
+                        justification=values["justification"],
                     )
                 except (Attempt.DoesNotExist, Delivery.DoesNotExist) as error:
                     raise Http404 from error
@@ -176,8 +176,91 @@ class MailroomMixin:
                 "title": f"Delivery {pk}",
                 "tenant": tenant,
                 "job": job,
-                "timeline": job.attempt_set.order_by("started", "pk"),
+                "timeline": job.attempt_set.select_related("restore_batch")
+                .prefetch_related("feedback")
+                .order_by("started", "pk"),
                 "form": form,
             },
             status=status,
+        )
+
+    def mailroom_batch(self, request):
+        if request.method != "POST":
+            return HttpResponseNotAllowed(["POST"])
+        tenant, jobs = self._mailroom_scope(request)
+        if not (
+            self.mailroom_can_reconcile(request, tenant)
+            and request.user.has_perm("mailroom.change_delivery")
+        ):
+            raise PermissionDenied
+        actor = str(request.user.pk)
+        salt = f"mailroom.batch.{self.name}"
+        signed = request.POST.get("preview")
+        try:
+            if signed:
+                data = signing.loads(signed, salt=salt, max_age=600)
+                if (tenant, actor) != (data["tenant"], data["actor"]):
+                    raise PermissionDenied
+                decisions(
+                    tenant,
+                    data["items"],
+                    actor=actor,
+                    justification=data["reason"],
+                    apply=True,
+                )
+                return HttpResponseRedirect(reverse(f"{self.name}:mailroom_operations"))
+            form = Evidence(request.POST)
+            tokens = request.POST.getlist("attempt")
+            if not form.is_valid() or not 1 <= len(tokens) <= 30:
+                raise ValueError
+            values = form.cleaned_data
+            items = [
+                {
+                    "token": token,
+                    "accepted": values["outcome"] == "yes",
+                    "reference": values["evidence"],
+                }
+                for token in tokens
+            ]
+            decisions(tenant, items, actor=actor, justification=values["justification"])
+            rows = list(
+                jobs.filter(
+                    state="unknown",
+                    attempt__token__in=tokens,
+                    attempt__outcome="unknown",
+                )
+                .select_related("plan")
+                .order_by("pk")
+            )
+            if len(rows) != len(tokens) or len({row.account for row in rows}) != 1:
+                raise ValueError
+            data = {
+                "tenant": tenant,
+                "actor": actor,
+                "items": items,
+                "reason": values["justification"],
+            }
+            signed = signing.dumps(data, salt=salt, compress=True)
+        except (
+            ValueError,
+            signing.BadSignature,
+            Attempt.DoesNotExist,
+            Delivery.DoesNotExist,
+        ):
+            return TemplateResponse(
+                request,
+                "mailroom/batch.html",
+                {"title": "Review unavailable", "invalid": True},
+                status=409,
+            )
+        return TemplateResponse(
+            request,
+            "mailroom/batch.html",
+            {
+                "title": "Review decisions",
+                "tenant": tenant,
+                "rows": rows,
+                "values": values,
+                "preview": signed,
+            },
         )

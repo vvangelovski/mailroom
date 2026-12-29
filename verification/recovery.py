@@ -2,6 +2,7 @@
 
 from time import monotonic, sleep
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 from django.core.validators import validate_email
 
@@ -11,6 +12,7 @@ from mailroom.operations import metrics
 
 from .interruption import SOURCE
 from .providers import require
+from .reads import bounded_read
 
 API = "https://api.postmarkapp.com"
 
@@ -51,8 +53,24 @@ class Recovery:
         self.recipient = "inspection@" + self.sender.rsplit("@", 1)[1]
 
     def request(self, method, url, headers, expected=(200,), **options):
-        response = self.session.request(
-            method, url, headers=headers, allow_redirects=False, timeout=6, **options
+        def invoke():
+            if method == "GET" and headers is self.provider:
+                self.report["provider_reads"] += 1
+            return self.session.request(
+                method,
+                url,
+                headers=headers,
+                allow_redirects=False,
+                timeout=6,
+                **options,
+            )
+
+        response = (
+            bounded_read(
+                self.stage, invoke, self.report.setdefault("read_timeouts", [])
+            )
+            if method == "GET"
+            else invoke()
         )
         if response.status_code not in expected:
             self.report["http_status"] = response.status_code
@@ -61,7 +79,6 @@ class Recovery:
         return response
 
     def read(self, path):
-        self.report["provider_reads"] += 1
         with self.request("GET", API + path, self.provider) as response:
             return response.json()
 
@@ -74,17 +91,41 @@ class Recovery:
         )
         self.stage = "webhook_configuration"
         hooks = self.read("/webhooks?MessageStream=outbound")["Webhooks"]
-        require(
-            any(
-                h["Url"] == self.origin + "/delivery"
-                and h["MessageStream"] == "outbound"
-                and h["Triggers"]["Delivery"]["Enabled"] is True
-                and h.get("Status", "verified") == "verified"
-                and (h.get("HttpAuth") or {}).get("Username") == "postmark"
-                for h in hooks
+        for issue, matches in (
+            ("stream", lambda h: h.get("MessageStream") == "outbound"),
+            ("url", lambda h: h.get("Url") == self.origin + "/delivery"),
+            (
+                "delivery",
+                lambda h: (
+                    h.get("Triggers", {}).get("Delivery", {}).get("Enabled") is True
+                ),
             ),
-            "Delivery webhook",
-        )
+            ("status", lambda h: h.get("Status", "verified") == "verified"),
+            (
+                "username",
+                lambda h: (h.get("HttpAuth") or {}).get("Username") == "postmark",
+            ),
+        ):
+            hooks = [h for h in hooks if matches(h)]
+            if not hooks:
+                self.report["webhook_issue"] = issue
+                raise AssertionError("Webhook configuration")
+
+    def check_relay(self):
+        self.preflight()
+        self.reader["X-Attempt"] = str(uuid4())
+        self.stage = "registration"
+        self.inbox("PUT", (201,)).close()
+        try:
+            self.stage = "reservation_read"
+            self.inbox("GET", (204,)).close()
+        finally:
+            stage = self.stage
+            self.stage = "cleanup"
+            self.inbox("DELETE", (204,)).close()
+            self.stage = stage
+        self.stage = "complete"
+        self.report.update(passed=True, preflight_only=True)
 
     def inbox(self, method, expected):
         return self.request(method, self.origin + "/attempt", self.reader, expected)

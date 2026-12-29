@@ -2,7 +2,7 @@
 
 Compare [email, CRM and webhook routes](use-cases.md#choose-a-destination) for one inspection.
 
-Mailroom needs only Django. Ledgerroom, Backroom and the other Roomkit packages are optional. Stop old workers, migrate the default database through 0008 and restart with consistent settings. A legacy MAILROOM_SEND callback takes precedence and bypasses the registry, including its account limits.
+Mailroom needs only Django. Ledgerroom, Backroom and the other Roomkit packages are optional. Stop old workers, migrate the default database through 0010 and restart with consistent settings. A legacy MAILROOM_SEND callback takes precedence and bypasses the registry, including its account limits.
 
 ## Start with a dry run
 
@@ -60,7 +60,7 @@ MAILROOM_DESTINATIONS = {
 A route callable for the above configuration can return this list. The email needs a [preference](preferences.md) for confirmations.
 
 ```python
-from mailroom.planner import Notification, Route
+from mailroom.api import Notification, Route
 
 def routes():
     return [

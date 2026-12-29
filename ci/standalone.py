@@ -18,6 +18,7 @@ for asset in (
     "static/mailroom/inbox.css",
     "templates/mailroom/operations.html",
     "templates/mailroom/detail.html",
+    "templates/mailroom/batch.html",
     "static/mailroom/operations.css",
 ):
     assert files("mailroom").joinpath(asset).is_file()

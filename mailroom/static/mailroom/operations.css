@@ -14,3 +14,6 @@
 .mr-ops .mr-scroll {overflow:auto}
 .mr-ops table {width:100%;text-align:left;white-space:nowrap}
 .mr-ops td,.mr-ops th {padding:.7rem;border-bottom:1px solid color-mix(in srgb,currentColor 18%,transparent)}
+.mr-ops [role=alert] {border-inline-start:.25rem solid #d97706;padding-inline-start:.6rem}
+.mr-ops td input[type=checkbox] {margin-inline-end:.65rem;accent-color:#2056a8}
+.mr-ops td:has(input:checked) {background:color-mix(in srgb,#3575cc 14%,transparent)}

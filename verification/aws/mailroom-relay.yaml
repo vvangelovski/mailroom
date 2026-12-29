@@ -1,0 +1,311 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Mailroom Postmark sandbox callback relay (public HTTPS, application authentication)
+Parameters:
+  PostmarkPassword:
+    Type: String
+    Description: Independent random HTTP Basic password for the Postmark sandbox webhook
+    NoEcho: true
+    AllowedPattern: '[a-zA-Z0-9_-]{32,128}'
+  CallbackKey:
+    Type: String
+    Description: Independent random runner key for the GitHub VERIFY_CALLBACK_KEY secret
+    NoEcho: true
+    AllowedPattern: '[a-zA-Z0-9_-]{32,128}'
+Rules:
+  DifferentSecrets:
+    Assertions:
+      - Assert: !Not [!Equals [!Ref PostmarkPassword, !Ref CallbackKey]]
+        AssertDescription: Use different secrets.
+Resources:
+  Inbox:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: slot
+          AttributeType: S
+      KeySchema:
+        - AttributeName: slot
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: deadline
+        Enabled: true
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: SandboxInbox
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:UpdateItem, dynamodb:DeleteItem]
+                Resource: !GetAtt Inbox.Arn
+  Relay:
+    Type: AWS::Lambda::Function
+    Properties:
+      Role: !GetAtt Role.Arn
+      Runtime: python3.12
+      Handler: index.handler
+      Timeout: 10
+      Environment:
+        Variables:
+          TABLE: !Ref Inbox
+          POSTMARK_CALLBACK_PASSWORD: !Ref PostmarkPassword
+          VERIFY_CALLBACK_KEY: !Ref CallbackKey
+      Code:
+        ZipFile: |
+          """Appended to verification/relay.py as index.py by build.py."""
+
+          import json
+          import os
+          from base64 import b64decode
+          from io import BytesIO
+          from time import time
+
+          import boto3
+          from botocore.exceptions import BotoCoreError, ClientError
+
+          """Single-process WSGI inbox for one short-lived sandbox experiment."""
+
+          import hmac
+          import json
+          import os
+          from base64 import b64encode
+          from http import HTTPStatus
+          from threading import Lock, Timer
+          from time import monotonic
+          from uuid import UUID
+
+
+          class Inbox:
+              def __init__(self, password, reader, ttl=240):
+                  if min(len(password), len(reader)) < 32 or password == reader:
+                      raise ValueError("Provide independent webhook and runner secrets")
+                  self.basic = b"Basic " + b64encode(("postmark:" + password).encode())
+                  self.bearer = ("Bearer " + reader).encode()
+                  self.lock = Lock()
+                  self.ttl = ttl
+                  self.timer = self.attempt = self.event = None
+                  self.deadline = 0
+
+              def clear(self):
+                  self.attempt = self.event = None
+                  if self.timer:
+                      self.timer.cancel()
+                      self.timer = None
+
+              def expire(self):
+                  with self.lock:
+                      if monotonic() >= self.deadline:
+                          self.clear()
+
+              def dispatch(self, env):
+                  path, method = env["PATH_INFO"], env["REQUEST_METHOD"]
+                  callback = path == "/delivery" and method == "POST"
+                  if not callback and (
+                      path != "/attempt" or method not in ("PUT", "GET", "DELETE")
+                  ):
+                      return 404, None
+                  auth = env.get("HTTP_AUTHORIZATION", "").encode()
+                  if not hmac.compare_digest(auth, self.basic if callback else self.bearer):
+                      return 403, None
+                  if callback:
+                      size = int(env.get("CONTENT_LENGTH") or "0")
+                      if not 0 < size <= 65536:
+                          return 413, None
+                      data = json.loads(env["wsgi.input"].read(size))
+                      if data["RecordType"] != "Delivery":
+                          return 400, None
+                      meta = data.get("Metadata") or {}
+                      if not meta.get("mr_attempt"):
+                          # Other sandbox sends and provider verification probes.
+                          return 200, None
+                      token = str(UUID(meta["mr_attempt"]))
+                      event = {
+                          "RecordType": "Delivery",
+                          "Recipient": data["Recipient"],
+                          "MessageID": str(UUID(data["MessageID"])),
+                          "Metadata": {"mr_attempt": token, "mr_proof": meta["mr_proof"]},
+                      }
+                  else:
+                      token = str(UUID(env["HTTP_X_ATTEMPT"]))
+                  return self.exchange(method, token, event if callback else None)
+
+              def exchange(self, method, token, event):
+                  callback = method == "POST"
+                  with self.lock:
+                      if monotonic() >= self.deadline:
+                          self.clear()
+                      if method == "PUT":
+                          if self.attempt:
+                              return 409, None
+                          self.attempt = token
+                          self.deadline = monotonic() + self.ttl
+                          self.timer = Timer(self.ttl, self.expire)
+                          self.timer.daemon = True
+                          self.timer.start()
+                          return 201, None
+                      if token != self.attempt:
+                          return (200 if callback else 404), None
+                      if callback:
+                          if self.event and self.event != event:
+                              return 409, None
+                          self.event = event
+                          return 200, None
+                      if method == "DELETE":
+                          self.clear()
+                          return 204, None
+                      return (200, self.event) if self.event else (204, None)
+
+              def __call__(self, env, start_response):
+                  try:
+                      code, data = self.dispatch(env)
+                  except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+                      code, data = 400, None
+                  start_response(
+                      f"{code} {HTTPStatus(code).phrase}",
+                      [("Cache-Control", "no-store"), ("Content-Type", "application/json")],
+                  )
+                  return [json.dumps(data).encode() if data else b""]
+
+
+          def create_app():
+              return Inbox(
+                  os.environ["POSTMARK_CALLBACK_PASSWORD"], os.environ["VERIFY_CALLBACK_KEY"]
+              )
+
+
+
+          class DynamoInbox(Inbox):
+              def __init__(self):
+                  super().__init__(
+                      os.environ["POSTMARK_CALLBACK_PASSWORD"], os.environ["VERIFY_CALLBACK_KEY"]
+                  )
+                  self.db = boto3.client("dynamodb")
+                  self.slot = {
+                      "TableName": os.environ["TABLE"],
+                      "Key": {"slot": {"S": "sandbox"}},
+                  }
+
+              def exchange(self, method, token, event):
+                  now = int(time())
+                  attempt = {"S": token}
+                  if method == "GET":
+                      row = self.db.get_item(**self.slot, ConsistentRead=True).get("Item", {})
+                      if row.get("attempt") != attempt or int(row["deadline"]["N"]) <= now:
+                          return 404, None
+                      if "evidence" not in row:
+                          return 204, None
+                      return 200, json.loads(row["evidence"]["S"])
+
+                  values = {":now": {"N": str(now)}, ":token": attempt}
+                  condition = "attempt = :token AND deadline > :now"
+                  try:
+                      if method == "PUT":
+                          values[":end"] = {"N": str(now + self.ttl)}
+                          self.db.update_item(
+                              **self.slot,
+                              UpdateExpression="SET attempt = :token, deadline = :end REMOVE evidence",
+                              ConditionExpression="attribute_not_exists(slot) OR deadline <= :now",
+                              ExpressionAttributeValues=values,
+                          )
+                          return 201, None
+                      if method == "DELETE":
+                          self.db.delete_item(
+                              **self.slot,
+                              ConditionExpression=condition,
+                              ExpressionAttributeValues=values,
+                          )
+                          return 204, None
+                      if not all(
+                          isinstance(v, str) and v
+                          for v in (event["Recipient"], event["Metadata"]["mr_proof"])
+                      ):
+                          return 400, None
+                      values[":data"] = {"S": json.dumps(event, sort_keys=True)}
+                      self.db.update_item(
+                          **self.slot,
+                          UpdateExpression="SET evidence = :data",
+                          ConditionExpression=condition
+                          + " AND (attribute_not_exists(evidence) OR evidence = :data)",
+                          ExpressionAttributeValues=values,
+                          ReturnValuesOnConditionCheckFailure="ALL_OLD",
+                      )
+                      return 200, None
+                  except self.db.exceptions.ConditionalCheckFailedException as exc:
+                      if method == "DELETE":
+                          return 404, None
+                      if method == "POST":
+                          # Inspect the atomic failure snapshot, never a later reservation.
+                          old = exc.response.get("Item", {})
+                          if old.get("attempt") != attempt or int(old["deadline"]["N"]) <= now:
+                              return 200, None
+                      return 409, None
+
+
+          inbox = DynamoInbox()
+
+
+          def handler(event, context):
+              headers = {"cache-control": "no-store", "content-type": "application/json"}
+              try:
+                  incoming = {k.lower(): v for k, v in event["headers"].items()}
+                  raw = event.get("body") or ""
+                  if len(raw) > 87384:
+                      return {"statusCode": 413, "headers": headers, "body": ""}
+                  body = (
+                      b64decode(raw, validate=True)
+                      if event.get("isBase64Encoded")
+                      else raw.encode()
+                  )
+                  status, result = inbox.dispatch(
+                      {
+                          "REQUEST_METHOD": event["requestContext"]["http"]["method"],
+                          "PATH_INFO": event["rawPath"],
+                          "HTTP_AUTHORIZATION": incoming.get("authorization", ""),
+                          "HTTP_X_ATTEMPT": incoming.get("x-attempt", ""),
+                          "CONTENT_LENGTH": str(len(body)),
+                          "wsgi.input": BytesIO(body),
+                      }
+                  )
+              except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+                  status, result = 400, None
+              except (BotoCoreError, ClientError):
+                  status, result = 503, None
+              return {
+                  "statusCode": status,
+                  "headers": headers,
+                  "body": json.dumps(result) if result else "",
+              }
+  Endpoint:
+    Type: AWS::Lambda::Url
+    Properties:
+      TargetFunctionArn: !GetAtt Relay.Arn
+      AuthType: NONE
+  PublicUrl:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Relay
+      Action: lambda:InvokeFunctionUrl
+      Principal: '*'
+      FunctionUrlAuthType: NONE
+  OnlyViaUrl:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Relay
+      Action: lambda:InvokeFunction
+      Principal: '*'
+      InvokedViaFunctionUrl: true
+Outputs:
+  VerifyCallbackUrl:
+    Value: !GetAtt Endpoint.FunctionUrl
+  PostmarkDeliveryUrl:
+    Value: !Join ['', [!GetAtt Endpoint.FunctionUrl, delivery]]

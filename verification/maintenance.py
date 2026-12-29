@@ -61,7 +61,11 @@ class InspectionProcess(Fixture, TransactionTestCase):
         proc = subprocess.Popen(
             [sys.executable, "-m", "verification.interruption"],
             stdin=subprocess.PIPE,
-            env={k: v for k, v in os.environ.items() if not k.startswith("VERIFY_")},
+            env={
+                k: v
+                for k, v in os.environ.items()
+                if not k.startswith(("VERIFY_", "ISOLATION_"))
+            },
             stdout=subprocess.PIPE,
             text=True,
         )

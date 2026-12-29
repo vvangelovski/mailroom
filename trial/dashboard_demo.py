@@ -69,8 +69,10 @@ def main():
         ],
     )
 
+    settings.MAILROOM_ALERTS = {"north": {"holds": 2}}
+
     def simulate(job):
-        if job.account == "CRM" and job.plan.event_id.endswith("6"):
+        if job.account == "CRM" and job.plan.event_id.endswith(("5", "6")):
             raise TimeoutError
         if job.account == "partner" and job.plan.event_id.endswith("5"):
             raise Rejected

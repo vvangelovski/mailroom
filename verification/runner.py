@@ -37,7 +37,9 @@ def main():
     stage = "account_checks"
     sandbox = None
     try:
-        sandbox = Sandbox() if args.sandbox else None
+        if args.sandbox:
+            report["read_timeouts"] = []
+            sandbox = Sandbox(timeouts=report["read_timeouts"])
         if sandbox:
             report["mr_external_id_unique"] = True
         for stage in SMOKE if sandbox else CASES:

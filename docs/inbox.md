@@ -40,7 +40,7 @@ The inbox shows 20 entries per page. The unread count excludes archived entries.
 ## Send a notification
 
 ```python
-from mailroom.planner import Notification, enqueue
+from mailroom.api import Notification, enqueue
 from mailroom.preferences import set_preference
 
 set_preference(tenant="north", target="member:9", channel="inbox",

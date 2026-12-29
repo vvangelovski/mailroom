@@ -124,5 +124,8 @@ return 409. Bad authentication returns 403 and malformed evidence returns 400.
 A bounce needs a separate [feedback route](operations.md#optional-anymail).
 Without a matching receipt, keep the hold and investigate before resending.
 
-The maintenance lab tests a simulated callback with real worker termination.
+The maintenance lab tests simulated callbacks with real worker termination.
+A [live sandbox run](../verification/RECOVERY.md#recorded-aws-run) also recovered
+one Postmark submission. The disposable test relay serves one verification
+attempt at a time. It is unsuitable as an application feedback endpoint.
 Validate the public endpoint with a dedicated test account before deployment.

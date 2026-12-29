@@ -29,10 +29,9 @@ event must share the same plan. These are machine calls. For human messages
 use [Notification and preferences](preferences.md).
 
 ```python
-from mailroom.planner import Route, enqueue
-from mailroom.worker import work
+from django.db import transaction
+from mailroom.api import Route, decisions, enqueue, metrics, work
 from mailroom.models import Attempt
-from mailroom.operations import decisions, metrics
 
 def plan():
     return enqueue(tenant="north", source="shop", event_id="42",
@@ -40,7 +39,15 @@ def plan():
                    routes=lambda: [Route("v1", name, "sync", "order:42", {"id":42})
                                    for name in ("crm", "warehouse")])
 
-first = plan()
+# A cancelled business transaction must leave no work behind.
+with transaction.atomic():
+    cancelled = plan()
+    transaction.set_rollback(True)
+assert not type(cancelled).objects.filter(pk=cancelled.pk).exists()
+
+with transaction.atomic():
+    # Save the business change here, on the same database.
+    first = plan()
 assert first.pk == plan().pk and first.deliveries.count() == 2
 ```
 
@@ -74,8 +81,16 @@ assert decisions("north", evidence, actor="operator") == 1
 assert metrics("north")["states"]["unknown"] == 1
 decisions("north", evidence, actor="operator", apply=True)
 assert metrics("north")["states"] == {"accepted": 2}
+work(send)
+assert len(received) == 2
 print("Two destinations accepted, two calls")
 ```
+
+Expected output is `Two destinations accepted, two calls`. If you remove
+the evidence step, the CRM stays unknown. A timeout alone cannot tell you
+whether the receiver acted. Try changing the CRM branch to raise before
+recording the call. The safe response is to investigate, never to assume
+the example receipt exists.
 
 Next configure [adapters](adapters.md), [delivery windows](scheduling.md)
 and [operations](operations.md). Never send external traffic inside the planner.

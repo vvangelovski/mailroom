@@ -6,7 +6,7 @@ The integration is optional. Mailroom uses Django alone for planning and dispatc
 
 ## Installation
 
-Install Mailroom and Backroom in a project with Django admin, sessions, authentication, messages, CSRF protection, static files and app template discovery. The demo pins a tested Backroom revision in [trial/backroom-requirements.txt](../trial/backroom-requirements.txt). Include both `mailroom` and `backroom` in INSTALLED_APPS. Run migrations through Mailroom 0004 and collect static files for deployment.
+Install Mailroom and Backroom in a project with Django admin, sessions, authentication, messages, CSRF protection, static files and app template discovery. The demo pins a tested Backroom revision in [trial/backroom-requirements.txt](../trial/backroom-requirements.txt). Include both `mailroom` and `backroom` in INSTALLED_APPS. Run migrations through Mailroom 0010 and collect static files for deployment.
 
 Mount the mixin before your AdminSite class. The following assumes your application already provides a membership lookup that verifies the current user and active workspace on every request.
 
@@ -41,8 +41,33 @@ Suppressed deliveries are terminal. Open one to see its channel, topic and [deci
 1. Open the uncertain queue for the destination. Its cards count all deliveries in this tenant. Availability describes the local account window, not a remote health check.
 2. Open the delivery. Match the event ID, operation and timestamps to a provider record. The page omits payloads, target identities and provider error bodies. Use opaque event IDs and evidence references.
 3. Check the previous worker has stopped. If acceptance is uncertain, leave the job on hold. Do not infer rejection from a timeout.
-4. Confirm acceptance to close the job, or record a verified rejection to schedule only that delivery if attempts remain. Supply a ticket or receipt ID. The attempt records the staff user ID and decision time.
+4. Confirm acceptance to close the job, or record a verified rejection to schedule only that delivery if attempts remain. Supply a ticket or receipt ID and explain how you verified it. The attempt records the staff user ID and decision time.
 5. A completed, stale or foreign attempt cannot be submitted again. Terminal failures remain read-only. A corrected event needs its own deliberate reissue.
+
+## Review a batch
+
+Try the [local demo](../trial/dashboard_demo.py) with the CRM card. It
+contains two synthetic holds so you can preview both without contacting a provider.
+
+Select the uncertain count on a destination card. An authorized operator
+can choose up to 30 holds on one page. Only group results covered by one
+ticket and the same verified outcome. Use separate batches for acceptances
+and explicit rejections. For mixed evidence use the [operator command](operations.md#resolve-uncertain-outcomes).
+
+1. Check each delivery timeline against the provider journal. The timeline
+   includes feedback type, local receipt ID and time. Provider event IDs and
+   message bodies stay out of the page.
+2. Supply the outcome, reference and reason. Confirm the previous workers
+   stopped. Select **Preview decisions** to review the source, event and
+   operation of each delivery before applying.
+3. Apply the signed preview within ten minutes. The server checks the active
+   tenant, staff identity, permissions and attempt states again. If any
+   selection changed, the batch rolls back. Refresh before another attempt.
+4. Inspect a delivery to see the decision, reason, operator and shared batch
+   ID. Leave anything without positive evidence on hold.
+
+Dashboard thresholds follow [the operator settings](operations.md#incident-thresholds).
+A refresh reads the local database only.
 
 ## Verify
 

@@ -40,6 +40,57 @@ class Operations(TransactionTestCase):
         decisions("north", [self.item], actor="staff", apply=True)
         self.assertEqual(Attempt.objects.get().resolved_by, "staff")
 
+    @override_settings(MAILROOM_ALERTS={"north": {"age": 0, "holds": 1, "backlog": 1}})
+    def test_account_alerts(self):
+        plan("immediate")
+        plan("scheduled")
+        now = timezone.now()
+        Delivery.objects.filter(plan__event_id="scheduled").update(
+            not_before=now + timedelta(days=1)
+        )
+        Delivery.objects.filter(plan__event_id="immediate").update(
+            due=now - timedelta(seconds=15)
+        )
+        report = metrics("north")
+        self.assertEqual(report["alerting_accounts"], 1)
+        row = report["accounts"][0]
+        self.assertEqual(row["alerts"], ["overdue", "holds", "backlog"])
+        self.assertEqual(row["backlog"], 1)
+        self.assertGreaterEqual(row["backlog_seconds"], 15)
+        self.assertEqual(metrics("south")["accounts"], [])
+        self.assertEqual(metrics("north", age=3600)["overdue"], 0)
+        with self.assertRaises(CommandError):
+            call_command("mailroom_ops", "stats", tenant="north", alert=True)
+        for invalid in ({"holds": False}, {"failures": -1}, {"typo": 5}, {"age": None}):
+            with (
+                self.settings(MAILROOM_ALERTS={"north": invalid}),
+                self.assertRaises(ValueError),
+            ):
+                metrics("north")
+
+    def test_manual_audit(self):
+        for reason in ("", " ", "x" * 129):
+            with self.assertRaises(ValueError):
+                decisions(
+                    "north",
+                    [self.item],
+                    actor="staff",
+                    apply=True,
+                    justification=reason,
+                )
+        with self.assertRaises(CommandError):
+            call_command(
+                "mailroom_ops",
+                "resolve",
+                tenant="north",
+                actor="staff",
+                file="unused",
+                apply=True,
+            )
+        with self.assertRaises(ValueError):
+            decisions("north", [self.item], actor="mailroom.feedback", apply=True)
+        self.assertEqual(Delivery.objects.get().state, "unknown")
+
     def test_dynamic(self):
         adapter = Mock()
         resolver = Mock(return_value={"adapter": lambda: adapter})
@@ -71,9 +122,10 @@ class Operations(TransactionTestCase):
         self.assertEqual(Delivery.objects.get().payload, {})
 
     def test_loop(self):
-        with patch(
-            "mailroom.management.commands.mailroom_work.Event"
-        ) as event, self.settings(MAILROOM_SEND=Mock()):
+        with (
+            patch("mailroom.management.commands.mailroom_work.Event") as event,
+            self.settings(MAILROOM_SEND=Mock()),
+        ):
             event.return_value.is_set.side_effect = [False, False, True]
             call_command("mailroom_work", loop=True, idle_seconds=1)
             event.return_value.wait.assert_called_once_with(1)

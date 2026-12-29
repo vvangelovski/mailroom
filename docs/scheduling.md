@@ -2,7 +2,7 @@
 
 See how to [replace a reminder when a visit moves](use-cases.md#decide-who-receives-a-message-and-when).
 
-Stop old workers before migrating through 0008_account_limits. Upgrade
+Stop old workers before migrating through 0010_restore_batches. Upgrade
 producers and workers together. Older workers cannot enforce deadlines.
 Existing deliveries have no window and keep their current due times.
 
@@ -13,7 +13,7 @@ reminder for tomorrow with a two-hour claim window.
 ```python
 from datetime import timedelta
 from django.utils import timezone
-from mailroom.planner import Notification, enqueue
+from mailroom.api import Notification, enqueue
 
 start = timezone.now() + timedelta(days=1)
 plan = enqueue(

@@ -125,6 +125,93 @@ class Safeguards(TransactionTestCase):
             )
         self.assertFalse(world.effects)
 
+    def test_timeout_after_lag(self):
+        original = FakeService.send
+        failures = [422, "timeout"]
+
+        def send(service, session, request, **options):
+            if "/outbound/" in request.url and failures:
+                if failures.pop(0) == "timeout":
+                    raise requests.ReadTimeout("sensitive")
+                service.lookup_statuses = [422]
+            return original(service, session, request, **options)
+
+        with patch.object(FakeService, "send", send), patch("verification.reads.sleep"):
+            self.sandbox("lost_reply")
+        self.assertEqual(self.live.timeouts[0]["operation"], "postmark_details")
+        self.assertEqual(self.live.last_evidence["calls"]["email"], 1)
+        self.assertNotIn("sensitive", json.dumps(self.live.timeouts))
+
+    def test_unavailable_contact(self):
+        original = FakeService.send
+
+        def send(service, session, request, **options):
+            if "/objects/contacts/" in request.url:
+                raise requests.ReadTimeout("sensitive")
+            return original(service, session, request, **options)
+
+        with (
+            patch.object(FakeService, "send", send),
+            patch("verification.reads.sleep"),
+            self.assertRaises(requests.ReadTimeout),
+        ):
+            self.sandbox("lost_reply")
+        self.assertEqual([r["retry"] for r in self.live.timeouts], [True, False])
+        self.assertEqual(self.live.timeouts[-1]["operation"], "hubspot_contact")
+        self.assertEqual(self.live.last_evidence["calls"]["crm"], 1)
+
+    def test_hubspot_batch_read_timeout(self):
+        original = FakeService.request
+        failed = []
+
+        def request(service, method, path, body, headers):
+            if path.endswith("/read") and not failed:
+                failed.append(True)
+                raise TimeoutError
+            return original(service, method, path, body, headers)
+
+        with (
+            patch.object(FakeService, "request", request),
+            patch("verification.reads.sleep"),
+        ):
+            self.sandbox("lost_reply")
+        self.assertEqual([t["operation"] for t in self.live.timeouts], ["hubspot_read"])
+        self.assertEqual(self.live.last_evidence["calls"]["crm"], 1)
+
+    def test_no_timeout_retry_for_email(self):
+        original = FakeService.send
+        sends = []
+
+        def send(service, session, request, **options):
+            result = original(service, session, request, **options)
+            if request.url.endswith("/email"):
+                sends.append(True)
+                raise requests.ReadTimeout("secret")
+            return result
+
+        with (
+            patch.object(FakeService, "send", send),
+            self.assertRaises((AssertionError, requests.ReadTimeout)),
+        ):
+            self.sandbox("ok")
+        self.assertEqual(len(sends), 1)
+        self.assertEqual(self.live.timeouts, [])
+        self.assertEqual(self.live.last_evidence["states"]["email"], "unknown")
+
+    def test_last_read_credit(self):
+        with patch.object(Sandbox, "get", side_effect=[HUB, POST, UNIQUE]):
+            live = Sandbox()
+        live.remaining = 1
+        with (
+            patch(
+                "verification.providers.SEND", side_effect=requests.ReadTimeout
+            ) as send,
+            self.assertRaises(requests.ReadTimeout),
+        ):
+            live.get("https://example.org", live.hub)
+        self.assertEqual(send.call_count, 1)
+        self.assertEqual(live.timeouts[-1]["remaining_requests"], 0)
+
     def test_delayed_details(self):
         with patch.object(FakeService, "lookup_statuses", [404, 422]):
             self.sandbox("ok")

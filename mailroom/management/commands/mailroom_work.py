@@ -13,6 +13,11 @@ class Command(BaseCommand):
     help = "Run one bounded batch of Mailroom deliveries."
 
     def add_arguments(self, parser):
+        parser.add_argument(
+            "--fair",
+            action="store_true",
+            help="Rotate eligible tenants within each batch.",
+        )
         parser.add_argument("--loop", action="store_true")
         parser.add_argument("--idle-seconds", type=int)
         parser.add_argument("--limit", type=int, default=100)
@@ -34,7 +39,7 @@ class Command(BaseCommand):
         if idle is not None and (idle < 1 or not options["loop"]):
             raise CommandError("Use positive --idle-seconds with --loop")
         if not options["loop"]:
-            return json.dumps(work(send, limit))
+            return json.dumps(work(send, limit, fair=options["fair"]))
         stop = Event()
         main = current_thread() == main_thread()
         if main:
@@ -42,8 +47,8 @@ class Command(BaseCommand):
         try:
             while not stop.is_set():
                 close_old_connections()
-                report = work(send, limit, stopped=stop.is_set)
-                if any(report.values()):
+                report = work(send, limit, stopped=stop.is_set, fair=options["fair"])
+                if not report.get("paused") and any(report.values()):
                     self.stdout.write(json.dumps(report))
                 else:
                     stop.wait(idle or 5)

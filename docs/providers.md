@@ -42,6 +42,9 @@ Use the registered worker for limits. Custom work(send) and MAILROOM_SEND
 bypass registration. With dynamic resolution put policy in the static mapping.
 Multiple accounts sharing provider credentials need an upstream shared limit.
 
+[Run the expanded provider contract suite](conformance.md) for submission,
+boolean observation and delayed receipt integrations.
+
 ## Upgrades
 
 Stop workers, back up the database, run python manage.py migrate and restart
@@ -49,7 +52,13 @@ all processes with identical settings. Migration 0008 preserves pending work,
 leases and existing next-available times. Downgrading loses the new counts.
 Back up before downgrading, drain claims first and allow a full rate window
 before resuming. Existing planner and worker imports remain supported.
-Changes to v1 require a documented transition and a compatibility test.
+Migration 0009 adds the justification and batch ID to attempts. Existing
+attempts retain their evidence with an empty reason and no batch ID. Reversing
+0009 discards those new audit fields. The Python reconciliation APIs accept
+an optional justification for compatibility. The operator UI and CLI require
+one for new manual decisions.
+Migration 0010 adds [restore batch audit records](lifecycle.md) and preserves
+existing pending deliveries. Changes to v1 require a documented transition and a compatibility test.
 
 ## Recovery benchmark
 
