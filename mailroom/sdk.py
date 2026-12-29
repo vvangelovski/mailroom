@@ -1,8 +1,8 @@
 """Provider API v1. No settings or optional providers required for import."""
 
+from copy import deepcopy
 from dataclasses import dataclass
 from typing import Protocol
-from copy import deepcopy
 
 from .destinations import Policy, Rejected, Retryable, Uncertain, key
 
@@ -11,6 +11,7 @@ __all__ = [
     "Message",
     "Policy",
     "Provider",
+    "Receipt",
     "Rejected",
     "Retryable",
     "Uncertain",
@@ -39,6 +40,14 @@ class Message:
         )
 
 
+@dataclass(frozen=True)
+class Receipt:
+    """Positive provider evidence for a specific outbound identity."""
+
+    idempotency_key: str
+    reference: str
+
+
 class Provider(Protocol):
     def deliver(self, message: Message) -> None: ...
 
@@ -59,7 +68,28 @@ class Adapter:
                 "Expected explicit exception or normal return without a value"
             )
 
+    def receipt(self, job):
+        """Optional delayed lookup. Missing or mismatched evidence stays held."""
+        lookup = getattr(self.provider, "lookup_receipt", None)
+        if lookup is None:
+            return NotImplemented
+        message = Message.from_job(job)
+        receipt = lookup(message)
+        if (
+            isinstance(receipt, Receipt)
+            and receipt.idempotency_key == message.idempotency_key
+        ):
+            from .preferences import validate
+
+            validate(receipt.reference)
+            return receipt.reference
+        return None
+
     def observed(self, job):
+        # Receipt providers wait for the audited sweep, even if a legacy
+        # boolean probe is still present during migration.
+        if callable(getattr(self.provider, "lookup_receipt", None)):
+            return False
         probe = getattr(self.provider, "observed", None)
         return probe is not None and probe(Message.from_job(job)) is True
 
@@ -81,5 +111,9 @@ def check_adapter(factory, job):
             result = deliver(adapter, job)
         except (Rejected, Retryable, Uncertain) as exc:
             result = type(exc)
+        if result is Uncertain and scenario in ("unknown", "confirmed"):
+            reference = adapter.receipt(job)
+            if isinstance(reference, str):
+                result = "observed"
         if result != expected:
             raise AssertionError(f"Wrong delivery outcome for {scenario}")

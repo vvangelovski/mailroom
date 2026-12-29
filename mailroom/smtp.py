@@ -4,8 +4,10 @@ import smtplib
 import ssl
 from contextlib import suppress
 
+from django.conf import settings
 from django.core import mail
 from django.core.mail.backends.smtp import EmailBackend
+
 from .destinations import Rejected, Retryable, Uncertain
 
 
@@ -22,7 +24,15 @@ def send_email(message):
     connection = mail.get_connection()
     if type(connection) is not EmailBackend:
         # Other backends may perform several operations before raising.
-        if connection.send_messages([message]) != 1:
+        try:
+            count = connection.send_messages([message])
+        except Exception as exc:
+            if getattr(settings, "MAILROOM_CLASSIFY_ANYMAIL", False) is True:
+                from .contrib.anymail import classify
+
+                classify(exc)
+            raise
+        if count != 1:
             raise Uncertain()
         return
     try:

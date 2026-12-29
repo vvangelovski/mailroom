@@ -2,13 +2,16 @@
 
 from datetime import timedelta
 from uuid import UUID
+
 from django.db import transaction
 from django.db.models import Count, Min
 from django.utils import timezone
+
+from .destinations import destination
 from .models import Attempt, Delivery
 from .preferences import validate
+from .sdk import Adapter
 from .worker import reconcile
-from .destinations import destination
 
 
 def metrics(tenant, age=3600):
@@ -50,12 +53,18 @@ def observe(tenant, *, apply=False, limit=100, after=0):
         job = attempt.delivery
         job.lease = attempt.token
         try:
-            probe = getattr(destination(job), "observed", None)
-            status = (
-                "unsupported"
-                if not probe
-                else ("confirmed" if probe(job) is True else "held")
+            adapter = destination(job)
+            reference = (
+                adapter.receipt(job) if isinstance(adapter, Adapter) else NotImplemented
             )
+            if reference is NotImplemented:
+                probe = getattr(adapter, "observed", None)
+                status = "unsupported"
+                if probe:
+                    status = "confirmed" if probe(job) is True else "held"
+                reference = f"observed:{attempt.token}"
+            else:
+                status = "confirmed" if reference else "held"
         except Exception:
             status = "unavailable"
         if status == "confirmed" and apply:
@@ -65,7 +74,7 @@ def observe(tenant, *, apply=False, limit=100, after=0):
                     token=attempt.token,
                     accepted=True,
                     actor="mailroom.observe",
-                    reference=f"observed:{attempt.token}",
+                    reference=reference,
                 )
             except (Attempt.DoesNotExist, Delivery.DoesNotExist):
                 status = "changed"

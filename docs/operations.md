@@ -60,10 +60,23 @@ webhooks. The callback receives sender, event and esp_name. Return None to
 ignore or (tenant, account, attempt_uuid) from a trusted provider message
 mapping. Do not trust recipient-provided metadata. Require a stable provider
 event ID. Events without one are ignored. Use distinct event namespaces
-when mixing relays. Sent and delivered confirm acceptance, complained and
-bounced place blocks, deferred records a soft bounce. Only pass permanent
-bounces through the resolver. Retry an early callback when the worker has
-finished. Test with synthetic signals before enabling real traffic.
+when mixing relays. Sent and delivered confirm acceptance. Complaints block the
+recipient. Deferred events and unclassified bounces record a soft bounce.
+Only a bounced event with RejectReason.INVALID blocks by default. Supply
+connect(resolve, permanent=your_predicate) to replace that rule when your
+provider supplies definitive evidence. The predicate receives the same
+arguments as resolve. Only literal True authorizes a hard bounce.
+Existing blocks remain in force. Review them against original provider
+evidence before lifting any. Retry an early callback after the worker finishes.
+
+Set MAILROOM_CLASSIFY_ANYMAIL=True only for single-submission backends
+whose API guarantees that 429 means no acceptance. Disable hidden transport
+retries and failover. The default remains off. All-recipient refusal, invalid
+addresses, serialization errors, unsupported features and API responses
+400, 401, 403, 404, 405, 413, 415 and 422 fail the delivery. A 429 uses
+normal backoff with Retry-After as a lower bound in whole seconds. Unsupported
+headers (including dates), inconsistent status codes, timeouts and 5xx errors
+stay unknown. Test with synthetic signals and API errors before enabling.
 
 ## Compatibility
 
