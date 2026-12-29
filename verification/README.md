@@ -79,10 +79,12 @@ cases only. Save the failed stage and inspect evidence before repeating a run.
 ## Controlled provider smoke test
 
 1. Use a dedicated [HubSpot developer test account](https://developers.hubspot.com/docs/getting-started/account-types).
-   Grant the integration contact read/write and access to
+   Grant the integration contact read/write, contact property read access
+   (`crm.schemas.contacts.read`) and access to
    [account details](https://developers.hubspot.com/docs/api-reference/legacy/account/account-information/guide).
-   Create three single-line text contact properties named mr_identity
-   (unique values required), mr_revision and mr_result. Disable downstream
+   Create three single-line text contact properties named mr_external_id
+   (enable **Require unique values** during creation), mr_revision and
+   mr_result. Disable downstream
    automations. A synthetic first name is included.
 2. Use a [Postmark sandbox server](https://postmarkapp.com/developer/user-guide/sandbox-mode/server-sandbox-mode)
    with an authorized sender. The fixed recipient is inspection@example.com.
@@ -103,12 +105,18 @@ cases only. Save the failed stage and inspect evidence before repeating a run.
 VERIFY_MODE=sandbox python -m verification.runner --sandbox --report sandbox.json
 ```
 
+Before any writes, the runner reads the HubSpot contact property definition.
+It requires an active `mr_external_id` with `hasUniqueValue` set to boolean
+true. Missing permissions, unreadable metadata or a non-unique property stop
+the run with a diagnostic in sandbox.json. A successful check records
+`mr_external_id_unique` in the report.
+
 Both provider accounts must pass preflight. The account endpoints must report
 DEVELOPER_TEST and Sandbox with the expected IDs. Missing evidence stops the
 run. Four cases cover success, lost acknowledgements and separate CRM and
 email worker exits. Each case reserves at most one CRM write and one email
 submission. The full run allows at most 48 provider requests. No automatic
-deletion occurs. Inspect and remove synthetic contacts by the mr_identity
+deletion occurs. Inspect and remove synthetic contacts by the mr_external_id
 value ["north","RUN_ID"] in the test account after review. Postmark subjects
 contain the same run ID. Keep test accounts isolated from production.
 

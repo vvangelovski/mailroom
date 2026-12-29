@@ -30,6 +30,10 @@ def require(condition, message):
         raise AssertionError(message)
 
 
+class PropertyCheckError(Exception):
+    """Fixed diagnostics safe to include in sandbox reports."""
+
+
 class Sandbox:
     """Credentials never enter the report. Limit applies across the entire run."""
 
@@ -58,6 +62,28 @@ class Sandbox:
             and str(info["ID"]) == os.environ["VERIFY_POSTMARK_ID"],
             "Wrong Postmark server",
         )
+
+        try:
+            prop = self.get(
+                "https://api.hubapi.com/crm/v3/properties/contacts/mr_external_id",
+                self.hub,
+            )
+        except (requests.RequestException, ValueError, AssertionError):
+            raise PropertyCheckError(
+                "Cannot read HubSpot contact property mr_external_id. Check the internal name and contact schema read access."
+            ) from None
+        if (
+            not isinstance(prop, dict)
+            or prop.get("name") != "mr_external_id"
+            or prop.get("archived")
+        ):
+            raise PropertyCheckError(
+                "Expected active HubSpot contact property mr_external_id."
+            )
+        if prop.get("hasUniqueValue") is not True:
+            raise PropertyCheckError(
+                "HubSpot contact property mr_external_id must enforce unique values (hasUniqueValue must be true)."
+            )
 
     def reserve_write(self, account):
         identity = self.current_run, account
@@ -205,7 +231,7 @@ class World:
             finally:
                 conn.close()
         if action == "upsert":
-            self.contacts[key] = {"mr_identity": key, **item["properties"]}
+            self.contacts[key] = {"mr_external_id": key, **item["properties"]}
             if self.fault == "superseded":
                 self.contacts[key]["mr_revision"] = "3"
             self.applied("crm", key)

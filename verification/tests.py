@@ -3,13 +3,13 @@
 import json
 import os
 from unittest.mock import patch
-from urllib.parse import unquote
+from urllib.parse import parse_qs, unquote, urlsplit
 from uuid import uuid4
 
 import requests
 from django.test import TransactionTestCase
 
-from .providers import Response, Sandbox, World
+from .providers import PropertyCheckError, Response, Sandbox, World
 from .report import summarize
 from .scenarios import CASES, SMOKE, run
 
@@ -21,6 +21,7 @@ ENV = {
     "VERIFY_SENDER": "test@example.com",
 }
 HUB = {"portalId": 100, "accountType": "DEVELOPER_TEST"}
+UNIQUE = {"name": "mr_external_id", "hasUniqueValue": True}
 POST = {"ID": 101, "DeliveryType": "Sandbox"}
 
 
@@ -47,7 +48,7 @@ class Safeguards(TransactionTestCase):
                 self.assertRaises(AssertionError),
             ):
                 Sandbox()
-        with patch.object(Sandbox, "get", side_effect=[HUB, POST]):
+        with patch.object(Sandbox, "get", side_effect=[HUB, POST, UNIQUE]):
             live = Sandbox()
         live.current_run = "check"
         live.reserve_write("crm")
@@ -56,6 +57,27 @@ class Safeguards(TransactionTestCase):
         live.remaining = 0
         with self.assertRaises(AssertionError):
             live.spend()
+
+    def test_unique_property_required_before_writes(self):
+        for prop in (
+            {"name": "mr_external_id"},
+            dict(UNIQUE, hasUniqueValue=False),
+            dict(UNIQUE, hasUniqueValue="true"),
+            dict(UNIQUE, hasUniqueValue=1),
+            dict(UNIQUE, name="other"),
+            dict(UNIQUE, archived=True),
+            None,
+            requests.Timeout("private response"),
+        ):
+            with (
+                self.subTest(prop=prop),
+                patch.object(Sandbox, "get", side_effect=[HUB, POST, prop]),
+                patch.object(Sandbox, "reserve_write") as write,
+                self.assertRaisesRegex(PropertyCheckError, "mr_external_id") as caught,
+            ):
+                Sandbox()
+            write.assert_not_called()
+            self.assertNotIn("private response", str(caught.exception))
 
     def test_bad_webhook(self):
         world = World("ok")
@@ -118,6 +140,8 @@ class FakeService:
         url = request.url
         if url.endswith("/details") and "/account-info/" in url:
             data = HUB
+        elif url == "https://api.hubapi.com/crm/v3/properties/contacts/mr_external_id":
+            data = UNIQUE
         elif url.endswith("/server"):
             data = POST
         elif url.endswith("/email"):
@@ -135,7 +159,13 @@ class FakeService:
         elif "/outbound/" in url:
             data = self.messages[url.split("/")[-2]]
         else:
-            identity = unquote(url.split("?")[0].split("/")[-1])
+            parts = urlsplit(url)
+            query = parse_qs(parts.query)
+            if query.get("idProperty") != [
+                "mr_external_id"
+            ] or "mr_external_id" not in query["properties"][0].split(","):
+                raise AssertionError("Wrong contact lookup property")
+            identity = unquote(parts.path.split("/")[-1])
             data = {"properties": self.contacts[identity]}
         response = requests.Response()
         response.status_code = 200
@@ -146,11 +176,15 @@ class FakeService:
         return self
 
     def request(self, method, path, body, headers):
-        item = json.loads(body)["inputs"][0]
+        payload = json.loads(body)
+        item = payload["inputs"][0]
+        selector = item if path.endswith("/upsert") else payload
+        if selector.get("idProperty") != "mr_external_id":
+            raise AssertionError("Wrong HubSpot batch identity")
         self.identity = item["id"]
         if path.endswith("/upsert"):
             self.contacts[self.identity] = {
-                "mr_identity": self.identity,
+                "mr_external_id": self.identity,
                 **item["properties"],
             }
 

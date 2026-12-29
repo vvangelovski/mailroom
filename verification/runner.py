@@ -22,7 +22,7 @@ def main():
     from django.core.management import call_command
     from django.db import connection
 
-    from .providers import Sandbox
+    from .providers import PropertyCheckError, Sandbox
     from .scenarios import CASES, SMOKE, run
 
     if connection.vendor != "sqlite" or connection.settings_dict["NAME"] != ":memory:":
@@ -38,6 +38,8 @@ def main():
     sandbox = None
     try:
         sandbox = Sandbox() if args.sandbox else None
+        if sandbox:
+            report["mr_external_id_unique"] = True
         for stage in SMOKE if sandbox else CASES:
             call_command("flush", verbosity=0, interactive=False)
             cases.append(run(stage, sandbox=sandbox))
@@ -45,6 +47,8 @@ def main():
     except Exception as exc:
         # Never serialize exception text, URLs, Django settings or provider bodies.
         report.update(passed=False, failed_stage=stage, error_type=type(exc).__name__)
+        if isinstance(exc, PropertyCheckError):
+            report["error"] = str(exc)
         if sandbox:
             report["failure_evidence"] = getattr(sandbox, "last_evidence", None)
         if not args.sandbox:

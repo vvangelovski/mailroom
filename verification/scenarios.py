@@ -106,7 +106,7 @@ def configure(world):
             ("north", "crm"): {
                 "adapter": HubSpot,
                 "options": {
-                    "identity": "mr_identity",
+                    "identity": "mr_external_id",
                     "revision": "mr_revision",
                     "properties": ["mr_result", "firstname"],
                     "token": live.token if live else "synthetic",
@@ -232,14 +232,14 @@ def audit_contact(world):
         url = (
             "https://api.hubapi.com/crm/v3/objects/contacts/"
             + quote(world.identity, safe="")
-            + "?idProperty=mr_identity&properties=mr_identity,mr_revision,mr_result"
+            + "?idProperty=mr_external_id&properties=mr_external_id,mr_revision,mr_result"
         )
         props = live.get(url, live.hub)["properties"]
         world.calls["contact_lookup"] += 1
     else:
         props = world.contacts[world.identity]
     require(
-        props["mr_identity"] == world.identity
+        props["mr_external_id"] == world.identity
         and props["mr_result"] == "inspected"
         and props["mr_revision"] == ("3" if world.fault == "superseded" else "2"),
         "Contact read-back mismatch",
