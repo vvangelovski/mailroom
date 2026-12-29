@@ -1,5 +1,6 @@
 """No credentials, DNS, outbound connections or persistent databases."""
 
+import http.client
 import json
 import os
 from unittest.mock import patch
@@ -79,6 +80,25 @@ class Safeguards(TransactionTestCase):
             write.assert_not_called()
             self.assertNotIn("private response", str(caught.exception))
 
+    def test_transport_preserves_real_tls_constructor(self):
+        original = http.client.HTTPSConnection
+        with World("ok").install():
+            self.assertIs(http.client.HTTPSConnection, original)
+            original("api.hubapi.com").close()
+
+    def test_refusal_diagnostics(self):
+        with (
+            patch.object(FakeService, "refuse", True),
+            self.assertRaises(AssertionError),
+        ):
+            self.sandbox("ok")
+        evidence = self.live.last_evidence
+        self.assertIn(
+            {"operation": "postmark_send", "status": 422, "error_code": 400},
+            evidence["responses"],
+        )
+        self.assertNotIn("private", json.dumps(evidence))
+
     def test_bad_webhook(self):
         world = World("ok")
         with self.assertRaises(AssertionError):
@@ -106,7 +126,7 @@ class Safeguards(TransactionTestCase):
             patch("verification.providers.CONNECT", service.connect),
             patch("verification.scenarios.sleep"),
         ):
-            live = Sandbox()
+            live = self.live = Sandbox()
             report = run(case, sandbox=live)
         self.assertLess(live.remaining, 46)
         self.assertEqual(len(service.messages), 1)
@@ -129,6 +149,7 @@ class FakeService:
     """Second fixture below both network clients, exercising sandbox code paths."""
 
     wrong = False
+    refuse = False
 
     def __init__(self):
         self.messages = {}
@@ -169,6 +190,9 @@ class FakeService:
             data = {"properties": self.contacts[identity]}
         response = requests.Response()
         response.status_code = 200
+        if self.refuse and url.endswith("/email"):
+            response.status_code = 422
+            data = {"ErrorCode": 400, "Message": "private"}
         response._content = json.dumps(data).encode()
         return response
 
