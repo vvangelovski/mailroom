@@ -14,7 +14,8 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install -r requirements.txt
       - run: python -m pip install 'Django>=6.1,<7'
-      - run: python -m django test trial.test_smtp --settings=trial.settings
+      - run: python -m pip install '.[anymail]'
+      - run: python -m django test trial.test_smtp trial.test_operations --settings=trial.settings
   comparison:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -66,6 +67,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install .
+      - run: python -I ci/tutorial.py
       - run: python -I ci/standalone.py
       - run: python -m django test trial.inbox_checks --settings=trial.inbox_settings
       - name: Verify SMTP replay through Mailpit
