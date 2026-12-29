@@ -87,7 +87,9 @@ cases only. Save the failed stage and inspect evidence before repeating a run.
    mr_result. Disable downstream
    automations. A synthetic first name is included.
 2. Use a [Postmark sandbox server](https://postmarkapp.com/developer/user-guide/sandbox-mode/server-sandbox-mode)
-   with an authorized sender. The fixed recipient is inspection@example.com.
+   with an authorized sender. The sandbox recipient uses the local part
+   `inspection` on the sender domain to satisfy Postmark's pending approval
+   rule (error 412). Offline simulations still use inspection@example.com.
    The runner checks the server ID and Sandbox mode before any writes.
 3. Create the GitHub environment provider-sandbox. Restrict it to main and
    configure required reviewers. Store VERIFY_HUBSPOT_TOKEN and
