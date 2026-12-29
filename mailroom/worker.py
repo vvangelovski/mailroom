@@ -53,7 +53,16 @@ def _claim(registered=False):
         if overdue(job, timezone.now()):
             return expire_pending(job)
         window.owner = job.lease
-        window.available = now + timedelta(seconds=policy(job).spacing)
+        options = policy(job)
+        window.available = now + timedelta(seconds=options.spacing)
+        if options.quota:
+            period = timedelta(seconds=options.period)
+            if window.period_start is None or now >= window.period_start + period:
+                window.period_start = now
+                window.used = 0
+            window.used += 1
+            if window.used >= options.quota:
+                window.available = max(window.available, window.period_start + period)
         window.save()
     job.attempts += 1
     job.due = now + timedelta(seconds=60)
@@ -71,12 +80,22 @@ def _finish(job, state, diagnostic="", delay=0):
     ).update(state=state, lease=None, due=due)
     if not changed:
         return "lost"
-    windows = Window.objects.filter(owner=job.lease)
-    if diagnostic == "throttled":
-        windows.filter(available__lt=now + timedelta(seconds=delay)).update(
-            available=now + timedelta(seconds=delay)
-        )
-    windows.update(owner=None)
+    window = Window.objects.select_for_update().filter(owner=job.lease).first()
+    if window:
+        if diagnostic == "throttled":
+            window.available = max(window.available, now + timedelta(seconds=delay))
+        if diagnostic in ("retryable", "throttled", "unconfirmed", "lease_expired"):
+            options = policy(job)
+            if options.failure_limit:
+                window.failures = min(window.failures + 1, options.failure_limit)
+                if window.failures >= options.failure_limit:
+                    window.available = max(
+                        window.available, now + timedelta(seconds=options.cooldown)
+                    )
+        else:
+            window.failures = 0
+        window.owner = None
+        window.save()
     Attempt.objects.filter(token=job.lease).update(
         outcome=state, finished=now, diagnostic=diagnostic
     )

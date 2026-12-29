@@ -21,6 +21,8 @@ class Retryable(Exception):
 
     def __init__(self, message="", *, after=0):
         super().__init__(message)
+        if type(after) is not int or not 0 <= after <= 31536000:
+            raise ValueError("Use whole seconds up to one year")
         self.after = after
 
 
@@ -29,14 +31,31 @@ class Policy:
     attempts: int = 5
     backoff: int = 5
     spacing: int = 0
+    quota: int = 0
+    period: int = 60
+    failure_limit: int = 0
+    cooldown: int = 60
 
     def __post_init__(self):
         if any(
-            type(v) is not int for v in (self.attempts, self.backoff, self.spacing)
+            type(v) is not int
+            for v in (
+                self.attempts,
+                self.backoff,
+                self.spacing,
+                self.quota,
+                self.period,
+                self.failure_limit,
+                self.cooldown,
+            )
         ) or not (
             1 <= self.attempts <= 10
             and 1 <= self.backoff <= 3600
             and 0 <= self.spacing <= 86400
+            and 0 <= self.quota <= 1000000
+            and 1 <= self.period <= 86400
+            and 0 <= self.failure_limit <= 1000
+            and 1 <= self.cooldown <= 86400
         ):
             raise ValueError("Invalid delivery policy")
 
@@ -76,7 +95,10 @@ def destination(job):
 
 
 def dispatch(job):
-    adapter = destination(job)
+    return deliver(destination(job), job)
+
+
+def deliver(adapter, job):
     try:
         adapter.send(job, key(job))
     except (Uncertain, TimeoutError, ConnectionError):

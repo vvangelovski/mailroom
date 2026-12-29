@@ -1,0 +1,85 @@
+"""Provider API v1. No settings or optional providers required for import."""
+
+from dataclasses import dataclass
+from typing import Protocol
+from copy import deepcopy
+
+from .destinations import Policy, Rejected, Retryable, Uncertain, key
+
+__all__ = [
+    "Adapter",
+    "Message",
+    "Policy",
+    "Provider",
+    "Rejected",
+    "Retryable",
+    "Uncertain",
+    "check_adapter",
+]
+
+
+@dataclass(frozen=True)
+class Message:
+    tenant: str
+    account: str
+    operation: str
+    target: str
+    payload: dict
+    idempotency_key: str
+
+    @classmethod
+    def from_job(cls, job):
+        return cls(
+            job.plan.tenant,
+            job.account,
+            job.operation,
+            job.target,
+            deepcopy(job.payload),
+            key(job),
+        )
+
+
+class Provider(Protocol):
+    def deliver(self, message: Message) -> None: ...
+
+
+class Adapter:
+    """Turn a provider accepting plain messages into a registered worker adapter."""
+
+    def __init__(self, *, provider: Provider):
+        self.provider = provider
+
+    def send(self, job, identity):
+        message = Message.from_job(job)
+        if identity != message.idempotency_key:
+            raise Rejected("Mismatched delivery identity")
+        result = self.provider.deliver(message)
+        if result is not None:
+            raise Uncertain(
+                "Expected explicit exception or normal return without a value"
+            )
+
+    def observed(self, job):
+        probe = getattr(self.provider, "observed", None)
+        return probe is not None and probe(Message.from_job(job)) is True
+
+
+def check_adapter(factory, job):
+    """Exercise a sandbox provider factory(scenario) through real dispatch logic."""
+    from .destinations import deliver
+
+    scenarios = {
+        "accepted": None,
+        "rejected": Rejected,
+        "retryable": Retryable,
+        "unknown": Uncertain,
+        "confirmed": "observed",
+    }
+    for scenario, expected in scenarios.items():
+        adapter = Adapter(provider=factory(scenario))
+        try:
+            result = deliver(adapter, job)
+        except (Rejected, Retryable, Uncertain) as exc:
+            result = type(exc)
+        if result != expected:
+            raise AssertionError(f"Wrong delivery outcome for {scenario}")

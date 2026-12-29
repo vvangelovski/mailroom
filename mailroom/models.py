@@ -64,6 +64,9 @@ class Attempt(models.Model):
 
 
 class Window(models.Model):
+    period_start = models.DateTimeField(null=True)
+    used = models.PositiveIntegerField(default=0)
+    failures = models.PositiveIntegerField(default=0)
     tenant = models.CharField(max_length=128)
     account = models.CharField(max_length=128)
     available = models.DateTimeField(default=timezone.now)
