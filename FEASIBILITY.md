@@ -1,6 +1,6 @@
 # Can Mailroom recover a delivery after the worker loses the reply?
 
-**29 December 2026 · Decision: prepare a single-tenant pilot.** The strongest
+**29 December 2026 · M45 decision · Proceed to a supervised rehearsal for one tenant.** The strongest
 candidate is a maintenance dispatch where a duplicate call-out costs money,
 the recipient system can provide a receipt, and a named operator can investigate
 missing evidence. Start with one destination and a reversible business action.
@@ -34,12 +34,20 @@ rehearsal did not exercise the M24–M30 application changes as a release build.
 
 ## When the extra machinery pays for itself
 
-[Seven scripted faults per strategy](verification/EVALUATION.md#local-results)
+[Seven scripted faults per strategy](verification/BENCHMARKS.md#results-without-receiver-deduplication)
 exposed a trade-off. With a receiver that applied every write, the retrying
 outbox and Celery each produced four duplicate effects. Mailroom produced
 none, but held two cases. One intended effect was missing and one had already
-happened. Mailroom used 525 SQL statements versus 223 for the outbox and 203
-for Celery in the measured thread. Celery used an in-memory broker.
+happened. Mailroom used 521 SQL statements versus 223 for the outbox and 203
+for Celery in the measured thread. Celery used a filesystem transport and in-memory results.
+
+The [1,000-job drain](verification/BENCHMARKS.md#worker-cost-before-and-after)
+supports batching independent machine requests. Median throughput reached
+1,458 deliveries/s with a local batch sink versus 312 individually. The
+single-event latency target remains open. Measure PostgreSQL contention,
+network overhead and the operator burden before expanding the pilot.
+[Optional AWS adapters](docs/aws.md) passed simulated contracts. The live
+Postmark relay evidence above does not establish SES, SQS or bus delivery.
 
 | If your application needs… | Start with… | Verify before adopting |
 | --- | --- | --- |
@@ -55,23 +63,52 @@ worker time and review minutes at the team's actual rates. Count unresolved
 outcomes separately. A positive estimate that assumes every hold is harmless
 is insufficient. Never double-send live actions to build a control group.
 
-## Where to improve next
+## M45 feasibility review
 
-The [M31–M35 results](verification/BENCHMARKS.md) now cover the standalone
-approval fixture, inspection API, tenant scheduling and SQLite restore.
-The [roadmap](ROADMAP.md#milestones-31-to-35--verification-and-operations)
-separates local evidence from remaining validation. The next engineering
-priority is reducing SQL per recovered delivery while preserving hold and
-duplicate outcomes. Use the following acceptance criteria when evaluating
-the new checks in a pilot.
+Start with one maintenance dispatch to a receiver that can prove whether
+it acted. A second call-out is costly and an operator can verify an
+uncertain dispatch. Keep the existing path available for new events during
+rollback. For procurement, first ask whether the supplier persists the
+approval key atomically with its order. If so, use the simpler outbox unless
+separate destination histories justify the extra work. Do not automate
+irreversible purchases while missing evidence could lead to a second order.
 
-| Priority | Change | Evidence required |
+### What the measurements support
+
+The [comparison](verification/BENCHMARKS.md) ran 112 combinations three
+times. Without receiver deduplication, each seven-case workload produced
+four extra effects for the retrying outbox and Celery. Mailroom avoided
+those duplicates, but held two attempts, one with an effect and one without.
+A blanket resend would duplicate one. Ignoring both would miss the other.
+These are deliberately selected failures, so their frequencies cannot
+predict staffing costs or production failure rates.
+
+| Decision | Evidence | Implication |
 | --- | --- | --- |
-| 1 · Diagnose provider reads | Record the failing operation, elapsed time, retry count and remaining budget without raw payloads. Bound retries on safe reads. | Reproduce the [lost-reply timeout](https://github.com/vvangelovski/mailroom/actions/runs/52551634260/job/162612172995) with a delayed Postmark detail response and an independent HubSpot timeout. Assert no second write and a hold on exhausted evidence. |
-| 2 · Reduce setup failures | Add a zero-send preflight for webhook metadata, reservation, read and cleanup. Distinguish denied access from an occupied slot. | Missing URL, wrong key, wrong stream and a busy reservation each produce a distinct diagnosis with zero sends. A successful preflight still needs a real callback test. |
-| 3 · Test evidence isolation | Exercise the deployed relay with synthetic stale, conflicting, duplicate and wrong-tenant evidence in a separate test slot. | No unrelated attempt changes state. A matching replay yields one receipt. Document application expiry separately from physical cleanup. |
-| 4 · Measure operational cost | Repeat the comparison on PostgreSQL with concurrent workers, a durable broker, mixed tenants and slow receivers. Include a procurement approval alongside maintenance. | Publish per-tenant wait percentiles, lock contention, SQL, provider reads, duplicates, misses and operator minutes on the same workload and schema. |
-| 5 · Rehearse restoration | Restore a real backup into an isolated pilot environment and quarantine uncertain work. | An operator can account for every restored attempt before workers resume. No previously accepted effect is silently replayed. |
+| Run individual dispatches | Inspection SQL fell from 525 to 521 and approval SQL from 420 to 416 across seven cases. Successful case latency did not improve. | Profile cold account setup and the transaction boundary before adding another provider. |
+| Batch independent machine work | The local sink drained 1,000 jobs at 1,458/s versus 312/s individually. | Test partial failures at realistic network latency. Keep recipient checks individual. |
+| Share workers | Fair scheduling cut quiet-tenant p95 from 653 to 119 ms while busy-tenant p95 rose from 560 to 625 ms on SQLite. | Agree on wait budgets for both tenants and repeat with concurrent PostgreSQL workers. |
+| Adopt AWS | One live Postmark recovery used Lambda and DynamoDB. The new SES, SQS and EventBridge probe has simulated evidence. | Keep AWS optional. Require live readback and authenticated feedback before using those destinations. |
+
+### What would change the decision
+
+1. **Before live traffic**, run the [recovery drill](ROADMAP.md#before-the-first-pilot)
+   with a named operator. Include a missing receipt, a lost response and a
+   stale callback. Verify the operator can distinguish a confirmed effect
+   from an unresolved hold after restart and restore.
+2. **For the first 1,000 intended deliveries**, reconcile each intent against
+   an independent receiver record. Report missing evidence separately.
+   Stop on a duplicate, silent loss, false confirmation or tenant mismatch.
+   Compare time to resolution and total review minutes with an agreed budget.
+   A clean first sample justifies further observation, not a reliability guarantee.
+3. **Before expansion**, repeat procurement with the actual supplier contract.
+   The standalone fixture covers approval and repeated commands. It cannot
+   establish downstream idempotency. Compare the measured net benefit with
+   the simpler outbox and publish the result even if the outbox wins.
+
+Prioritize the operator rehearsal, cold-path latency and independent
+provider implementation over further integration breadth. Keep general
+release gated on the [release checklist](ROADMAP.md#before-publishing-01).
 
 ## Pilot decision record
 

@@ -101,3 +101,71 @@ unavailable evidence leaves the attempt held. A provider key alone never
 authorizes replay. The five-case check_adapter helper supports both
 immediate probes and delayed receipts. Test receipt-based recovery with a worker and a sweep as
 in [the recovery tests](../trial/test_recovery.py).
+
+## Native batches
+
+Use this for independent machine deliveries that share a tenant and account.
+A single worker call claims at most ten due jobs, commits a distinct lease
+and attempt per entry, then calls the provider outside the transaction.
+Run outside an atomic block. SQLite supports one worker. PostgreSQL skips
+locked deliveries while workers coordinate through the account window.
+
+```python
+from mailroom.batch import work_batch
+from mailroom.capabilities import capabilities
+
+info = capabilities("north", "dispatch")
+if info.batch_size > 1 and info.retry_owner == "mailroom":
+    counts = work_batch("north", "dispatch", limit=10)
+```
+
+This processes one request at most. Poll with backoff when no work is due.
+An empty result can mean another worker owns the account. The expired count
+covers the worker's global lease sweep. Use the ordinary worker for recipient
+notifications, spacing, quotas, circuit breakers or tenant rotation. Stop
+batch polling for rollback and resume ordinary workers after in-flight
+calls finish. Review unknown attempts before replay.
+
+For a custom adapter implement both `send(job, identity)` and
+`send_batch(messages)`. Declare `Capabilities(batch_size=10, retry_owner="mailroom")`
+on the registered adapter. Return one result per input in input order.
+
+| Entry result | Worker action |
+| --- | --- |
+| None | Record acceptance |
+| Retryable(after=5) | Back off within the attempt limit and respect the account delay |
+| Rejected() | Fail this entry |
+| Uncertain() or an unexpected value | Hold this entry |
+| Exception or wrong result count | Hold the whole unresolved request |
+
+Return exception **instances** for individual entries. An expired lease
+wins over a late result. The application should keep provider calls below
+the 60-second lease. Avoid batching dependent operations. A later revision
+may succeed while an earlier revision is waiting for retry.
+
+## Interpret capabilities
+
+The experimental `mailroom.capabilities` interface describes adapter
+behavior. Defaults assume no idempotency, no receipt lookup, unspecified
+retry ownership and one entry. A convergence probe can show current CRM
+state. A receipt can prove a specific write. Authenticated feedback requires
+a configured and trusted ingestion path. None of these declarations permits
+automatic replay after a timeout. See [AWS contracts](aws.md).
+
+## Observe worker completions
+
+Set `MAILROOM_OBSERVER` to a callable accepting a frozen DeliveryEvent.
+It receives outcome, duration_ms and batch_size after completion. Timing
+starts just before dispatch and includes the database finish. Each batch
+entry reports the shared request duration. Suppressions, idle polls and
+lease sweeps are outside this metric. Observer failures cannot repeat a
+send. Keep callbacks short and monitor exporter health independently.
+
+For OpenTelemetry install `python -m pip install '.[telemetry]'`, configure
+your application's meter provider and set `MAILROOM_OBSERVER = opentelemetry()`
+using `mailroom.telemetry.opentelemetry`. Chart the
+`mailroom.delivery.outcomes` counter by outcome and the
+`mailroom.delivery.duration` histogram in milliseconds by batch size.
+Investigate increases in unknown or lost outcomes alongside the
+[operator queue](operations.md). No payload, address, tenant or token is
+included in these measurements.

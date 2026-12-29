@@ -18,4 +18,6 @@ include = ["mailroom*"]
 mailroom = ["templates/mailroom/*.html", "static/mailroom/*.css", "static/mailroom/*.js"]
 
 [project.optional-dependencies]
+aws = ["boto3>=1.35,<2"]
+telemetry = ["opentelemetry-api>=1.25,<2"]
 anymail = ["django-anymail>=15,<16"]

@@ -39,14 +39,14 @@ alone can add tens of milliseconds. Do not infer production latency rankings.
 
 | Workload | Strategy | Writes | Reads | Extra effects | Missing | Effect without ack | SQL | Median ms |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Inspection | Django on_commit | 7 | 0 | 0 | 2 | 4 | 204 | 6.36 |
-| Inspection | Event outbox | 13 | 0 | 4 | 0 | 0 | 223 | 6.79 |
-| Inspection | Celery | 13 | 0 | 4 | 0 | 0 | 203 | 42.47 |
-| Inspection | Mailroom | 8 | 6 | 0 | 1 | 1 | 525 | 17.93 |
-| Approval | Django on_commit | 7 | 0 | 0 | 2 | 4 | 85 | 1.49 |
-| Approval | Event outbox | 13 | 0 | 4 | 0 | 0 | 105 | 2.16 |
-| Approval | Celery | 13 | 0 | 4 | 0 | 0 | 98 | 38.17 |
-| Approval | Mailroom | 8 | 6 | 0 | 1 | 1 | 420 | 14.55 |
+| Inspection | Django on_commit | 7 | 0 | 0 | 2 | 4 | 204 | 5.48 |
+| Inspection | Event outbox | 13 | 0 | 4 | 0 | 0 | 223 | 6.03 |
+| Inspection | Celery | 13 | 0 | 4 | 0 | 0 | 203 | 38.02 |
+| Inspection | Mailroom | 8 | 6 | 0 | 1 | 1 | 521 | 17.76 |
+| Approval | Django on_commit | 7 | 0 | 0 | 2 | 4 | 85 | 1.33 |
+| Approval | Event outbox | 13 | 0 | 4 | 0 | 0 | 105 | 1.91 |
+| Approval | Celery | 13 | 0 | 4 | 0 | 0 | 98 | 33.81 |
+| Approval | Mailroom | 8 | 6 | 0 | 1 | 1 | 416 | 13.93 |
 
 An extra effect counts each application beyond the first. Missing means
 the receiver never acted by the end of the case. Every strategy recorded
@@ -68,18 +68,43 @@ nearest-rank percentiles. With ten quiet samples, p95 is the last sample.
 
 | Policy | Quiet p50 / p95 ms | Busy p50 / p95 ms | Deliveries/s |
 | --- | ---: | ---: | ---: |
-| FIFO | 732.57 / 766.69 | 348.46 / 669.12 | 129.55 |
-| Fair | 66.66 / 139.33 | 392.43 / 705.72 | 134.89 |
+| FIFO | 620.78 / 653.31 | 288.19 / 560.04 | 151.70 |
+| Fair | 56.49 / 119.44 | 350.47 / 625.41 | 151.82 |
 
 Use `mailroom_work --fair` when a small tenant cannot wait behind another
-tenant's backlog. Here quiet p95 fell 82% while busy p95 rose 5.5%. Small
+tenant's backlog. Here quiet p95 fell 82% while busy p95 rose 11.7%. Small
 throughput differences may be noise. SQLite uses one worker. PostgreSQL
 uses four synchronized connections and checks 100 distinct claims, attempts
 and acceptances. No PostgreSQL timings are claimed here.
 
-The separate 1,000-delivery inspection drain used a local sink without an
-artificial delay. It recorded 242.87, 247.77 and 206.39 deliveries/s. See
-[scale methodology](EVALUATION.md#queue-size-and-cost) before extrapolating.
+## Worker cost before and after
+
+Three local SQLite drains per mode used the same maintenance seed, 1,000
+distinct delivery keys and a no-delay sink. The single worker ran first.
+The batch path used 100 calls of ten and a separate clean queue. The harness
+checks 1,000 accepted deliveries, distinct effects and recorded attempts.
+SQL counts include transaction statements seen by Django's execution wrapper.
+The per-mode JSON reports break them down by statement type. SQLite can reuse
+pages between tests, so compare timings and calls, not file growth across modes.
+
+| Worker | Median SQL calls | Median deliveries/s | Relative to baseline |
+| --- | ---: | ---: | ---: |
+| Before M36 at a8cc5e9 | 13,007 | 287.83 | 1.00× |
+| Single delivery | 10,009 | 311.96 | 1.08× |
+| [Native batches](../docs/providers.md#native-batches) | 1,203 | 1,458.49 | 5.07× |
+
+Only batches cleared the targets of 40% fewer statements and twice the
+throughput. The single path saved 23% of calls on a warm queue. Across
+seven isolated cases it saved four calls per workload, from 525 to 521
+and 420 to 416. Cold account creation and the business transaction remain
+expensive. The median successful case without receiver deduplication went
+from 14.67 to 15.30 ms for inspections and 11.79 to 11.80 ms for approvals.
+Three observations per workload give no evidence of a 35% latency gain.
+
+These drains isolate queue overhead. The comparison above uses individual
+operations on every strategy. It does not compare batch throughput against
+Celery, model AWS round trips or predict production capacity. See the
+[scale methodology](EVALUATION.md#queue-size-and-cost).
 
 ## Restore drill
 

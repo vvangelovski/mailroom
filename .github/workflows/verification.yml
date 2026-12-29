@@ -110,6 +110,7 @@ jobs:
             comparison-*.json
             crash-*.json
             scale-*.json
+            batch-*.json
             contention-*.json
             restore-*.json
             scorecard-ci-*.json

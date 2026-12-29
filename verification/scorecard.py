@@ -102,6 +102,27 @@ def summarize(folders, database, procurement):
             for p in ("p50", "p95")
         }
         output[policy]["per_second"] = median(row["per_second"] for row in rows)
+    if any(
+        path for folder in folders for path in folder.glob(f"batch-{database}-*.json")
+    ):
+        for mode in ("scale", "batch"):
+            drains = []
+            for folder in folders:
+                (path,) = folder.glob(f"{mode}-{database}-*.json")
+                drains.append(load(folder, path.stem))
+            if len({r["deliveries"] for r in drains}) != 1:
+                raise ValueError("Mismatched drain sizes")
+            output[mode] = {
+                key: median(row[key] for row in drains)
+                for key in (
+                    "deliveries",
+                    "queries",
+                    "per_second",
+                    "queries_per_delivery",
+                )
+            }
+        if output["scale"]["deliveries"] != output["batch"]["deliveries"]:
+            raise ValueError("Compare equal drain sizes")
     output["restore"] = [load(folder, f"restore-{database}") for folder in folders]
     return output
 

@@ -76,14 +76,18 @@ def key(job):
 
 
 def destination(job):
+    return resolve(job.plan.tenant, job.account)
+
+
+def resolve(tenant, account):
     try:
         resolver = getattr(settings, "MAILROOM_DESTINATION_RESOLVER", None)
         if resolver is None:
-            config = settings.MAILROOM_DESTINATIONS[(job.plan.tenant, job.account)]
+            config = settings.MAILROOM_DESTINATIONS[(tenant, account)]
         else:
             if isinstance(resolver, str):
                 resolver = import_string(resolver)
-            config = resolver(job.plan.tenant, job.account)
+            config = resolver(tenant, account)
             if not config:
                 raise Rejected()
         adapter = config["adapter"]
@@ -106,8 +110,8 @@ def deliver(adapter, job):
         try:
             if getattr(adapter, "observed", lambda job: False)(job) is True:
                 return "observed"
-        except Exception:
-            pass
+        except Exception:  # noqa: BLE001 - a failed probe cannot authorize retry
+            raise Uncertain() from None
         raise Uncertain() from None
 
 

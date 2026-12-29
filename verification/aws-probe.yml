@@ -1,0 +1,130 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Mailroom disposable provider verification v1
+Resources:
+  Standard:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 3600
+  Fifo:
+    Type: AWS::SQS::Queue
+    Properties:
+      FifoQueue: true
+      MessageRetentionPeriod: 3600
+  Sink:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 3600
+  Bus:
+    Type: AWS::Events::EventBus
+    Properties:
+      Name: !Sub '${AWS::StackName}-probe'
+  Rule:
+    Type: AWS::Events::Rule
+    Properties:
+      EventBusName: !Ref Bus
+      EventPattern:
+        source: [mailroom.probe]
+      Targets:
+        - Id: Probe
+          Arn: !GetAtt Sink.Arn
+  SinkPolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: [!Ref Sink]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: events.amazonaws.com}
+            Action: sqs:SendMessage
+            Resource: !GetAtt Sink.Arn
+            Condition:
+              ArnEquals:
+                aws:SourceArn: !GetAtt Rule.Arn
+  Dead:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 86400
+  Feedback:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 3600
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt Dead.Arn
+        maxReceiveCount: 4
+  Topic:
+    Type: AWS::SNS::Topic
+  Config:
+    Type: AWS::SES::ConfigurationSet
+    Properties:
+      Name: !Sub '${AWS::StackName}-probe'
+  Publishing:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics: [!Ref Topic]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: ses.amazonaws.com}
+            Action: sns:Publish
+            Resource: !Ref Topic
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnEquals:
+                aws:SourceArn: !Sub 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:configuration-set/${Config}'
+          - Effect: Deny
+            Principal: '*'
+            Action: sns:Publish
+            Resource: !Ref Topic
+            Condition:
+              ArnNotEquals:
+                aws:SourceArn: !Sub 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:configuration-set/${Config}'
+  Receiving:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: [!Ref Feedback]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: sns.amazonaws.com}
+            Action: sqs:SendMessage
+            Resource: !GetAtt Feedback.Arn
+            Condition:
+              ArnEquals:
+                aws:SourceArn: !Ref Topic
+          - Effect: Deny
+            Principal: '*'
+            Action: sqs:SendMessage
+            Resource: !GetAtt Feedback.Arn
+            Condition:
+              ArnNotEquals:
+                aws:SourceArn: !Ref Topic
+  Subscription:
+    Type: AWS::SNS::Subscription
+    DependsOn: Receiving
+    Properties:
+      TopicArn: !Ref Topic
+      Protocol: sqs
+      Endpoint: !GetAtt Feedback.Arn
+  Destination:
+    Type: AWS::SES::ConfigurationSetEventDestination
+    DependsOn: [Publishing, Subscription]
+    Properties:
+      ConfigurationSetName: !Ref Config
+      EventDestination:
+        Name: Feedback
+        Enabled: true
+        MatchingEventTypes: [delivery, bounce, complaint]
+        SnsDestination:
+          TopicARN: !Ref Topic
+Outputs:
+  Standard: {Value: !Ref Standard}
+  Fifo: {Value: !Ref Fifo}
+  Sink: {Value: !Ref Sink}
+  Bus: {Value: !GetAtt Bus.Arn}
+  Feedback: {Value: !Ref Feedback}
+  Topic: {Value: !Ref Topic}
+  Config: {Value: !Ref Config}
