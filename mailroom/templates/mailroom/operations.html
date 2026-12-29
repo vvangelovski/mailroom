@@ -10,7 +10,7 @@
 <article><header><strong>{{ row.account }}</strong><span>{{ row.condition }}</span></header>
 <p>{{ row.accepted }} of {{ row.total }} accepted · {{ row.retry }} retrying</p>
 <a href="?account={{ row.account|urlencode }}&amp;state=unknown">{{ row.unknown }} uncertain</a> ·
-<a href="?account={{ row.account|urlencode }}&amp;state=failed">{{ row.failed }} failed</a> · <a href="?account={{ row.account|urlencode }}&amp;state=suppressed">{{ row.suppressed }} suppressed</a>
+<a href="?account={{ row.account|urlencode }}&amp;state=failed">{{ row.failed }} failed</a> · <a href="?account={{ row.account|urlencode }}&amp;state=suppressed">{{ row.suppressed }} suppressed</a> · <a href="?account={{ row.account|urlencode }}&amp;state=expired">{{ row.expired }} expired</a> · <a href="?account={{ row.account|urlencode }}&amp;state=cancelled">{{ row.cancelled }} cancelled</a>
 </article>
 {% empty %}<p>No deliveries for this tenant.</p>{% endfor %}
 </div>

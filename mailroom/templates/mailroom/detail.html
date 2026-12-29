@@ -7,6 +7,9 @@
 <p class="mr-label">{{ tenant }} · {{ job.account }} · {{ job.operation }}</p>
 <h1>Delivery #{{ job.pk }} · {{ job.state }}</h1>
 <p>Source {{ job.plan.source }} · Event {{ job.plan.event_id }} · Rule {{ job.rule }}</p>
+{% if job.not_before %}<p>Not before {{ job.not_before|date:"c" }}</p>{% endif %}
+{% if job.expires_at %}<p>Claim deadline {{ job.expires_at|date:"c" }}</p>{% endif %}
+{% if job.cancelled_at %}<p>Cancelled {{ job.cancelled_at|date:"c" }} · {{ job.cancelled_by }} · {{ job.cancellation_reference }}</p>{% endif %}
 {% if job.state == 'retry' %}<p>Eligible again {{ job.due }}</p>{% endif %}
 {% if job.channel %}<p>Notification · {{ job.channel }} · {{ job.topic }}</p>{% endif %}
 {% if job.suppression %}<p>Suppressed · {{ job.get_suppression_display }}</p>{% endif %}

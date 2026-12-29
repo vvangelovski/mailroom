@@ -9,18 +9,21 @@ from django.utils import timezone
 from django.db.models import Exists, OuterRef, Q
 from .models import Attempt, Delivery, Window
 from .destinations import dispatch, policy, Retryable, Rejected, Policy
+from .scheduling import overdue, expire_pending
 from .preferences import check, validate
 
 
 @transaction.atomic
 def _claim(registered=False):
     now = timezone.now()
-    candidates = Delivery.objects.filter(state__in=["ready", "retry"], due__lte=now)
+    candidates = Delivery.objects.filter(state__in=["ready", "retry"])
+    eligible = Q(due__lte=now) & (Q(not_before=None) | Q(not_before__lte=now))
     if registered:
         busy = Window.objects.filter(
             tenant=OuterRef("plan__tenant"), account=OuterRef("account")
         ).filter(Q(owner__isnull=False) | Q(available__gt=now))
-        candidates = candidates.exclude(Exists(busy))
+        eligible &= ~Exists(busy)
+    candidates = candidates.filter(eligible | Q(expires_at__lte=now))
     job = (
         candidates.order_by("due", "pk")
         .select_for_update(
@@ -30,6 +33,8 @@ def _claim(registered=False):
     )
     if job is None:
         return None
+    if overdue(job, timezone.now()):
+        return expire_pending(job)
     reason = check(job)
     if reason:
         job.state = "suppressed"
@@ -45,6 +50,8 @@ def _claim(registered=False):
         )
         if window.owner or window.available > now:
             return None
+        if overdue(job, timezone.now()):
+            return expire_pending(job)
         window.owner = job.lease
         window.available = now + timedelta(seconds=policy(job).spacing)
         window.save()
@@ -95,8 +102,9 @@ def work(send=dispatch, limit=100):
         job = _claim(send is dispatch)
         if job is None:
             break
-        if job.state == "suppressed":
-            counts["suppressed"] = counts.get("suppressed", 0) + 1
+        if job.state in ("suppressed", "expired"):
+            label = "deadline_expired" if job.state == "expired" else "suppressed"
+            counts[label] = counts.get(label, 0) + 1
             continue
         options = policy(job) if send is dispatch else Policy()
         diagnostic = ""
@@ -140,7 +148,10 @@ def reconcile(*, tenant, token, accepted, reference, actor=None):
         if accepted
         else ("retry" if job.attempts < policy(job).attempts else "failed")
     )
-    job.save(update_fields=["state"])
+    if job.state == "retry" and overdue(job, timezone.now()):
+        expire_pending(job)
+    else:
+        job.save(update_fields=["state"])
     attempt.resolution = reference
     attempt.outcome = "confirmed" if accepted else "rejected"
     attempt.resolved_by = actor or ""

@@ -79,6 +79,8 @@ class MailroomMixin:
             "sending",
             "accepted",
             "suppressed",
+            "cancelled",
+            "expired",
         )
         state = request.GET.get("state", "")
         if state and state not in states:
@@ -93,6 +95,8 @@ class MailroomMixin:
                 failed=Count("pk", filter=Q(state="failed")),
                 unknown=Count("pk", filter=Q(state="unknown")),
                 retry=Count("pk", filter=Q(state="retry")),
+                expired=Count("pk", filter=Q(state="expired")),
+                cancelled=Count("pk", filter=Q(state="cancelled")),
                 suppressed=Count("pk", filter=Q(state="suppressed")),
                 accepted=Count("pk", filter=Q(state="accepted")),
             )

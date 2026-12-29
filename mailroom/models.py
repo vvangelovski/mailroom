@@ -36,11 +36,19 @@ class Delivery(models.Model):
     state = models.CharField(max_length=16, default="ready")
     attempts = models.PositiveIntegerField(default=0)
     due = models.DateTimeField(default=timezone.now)
+    not_before = models.DateTimeField(null=True, blank=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    cancelled_by = models.CharField(max_length=128, blank=True, default="")
+    cancellation_reference = models.CharField(max_length=128, blank=True, default="")
     lease = models.UUIDField(null=True)
 
     class Meta:
         unique_together = (("plan", "rule", "account", "operation", "target"),)
-        indexes = [models.Index(fields=["state", "due"])]
+        indexes = [
+            models.Index(fields=["state", "due"]),
+            models.Index(fields=["state", "expires_at"]),
+        ]
 
 
 class Attempt(models.Model):

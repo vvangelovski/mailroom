@@ -2,7 +2,9 @@
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime
+from .scheduling import schedule
 
 from django.db import transaction
 from .models import Plan, Delivery
@@ -16,6 +18,8 @@ class Route:
     operation: str
     target: str
     payload: dict
+    not_before: datetime | None = field(default=None, kw_only=True)
+    expires_at: datetime | None = field(default=None, kw_only=True)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -53,12 +57,14 @@ def enqueue(*, tenant, source, event_id, event, routes):
                 target=route.target,
                 payload=route.payload,
             )
+            schedule(job, route.not_before, route.expires_at)
             if isinstance(route, Notification):
                 validate(route.channel, route.topic)
                 job.channel = route.channel
                 job.topic = route.topic
                 job.default_enabled = route.default_enabled
-                job.suppression = check(job)
+                if job.state != "expired":
+                    job.suppression = check(job)
                 if job.suppression:
                     job.state = "suppressed"
                     job.payload = {}
