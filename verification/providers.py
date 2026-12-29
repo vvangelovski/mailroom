@@ -102,12 +102,30 @@ class Sandbox:
         require(self.remaining > 0, "Request budget exhausted")
         self.remaining -= 1
 
-    def get(self, url, headers):
+    def get(self, url, headers, *, evidence=None):
         self.spend()
         with requests.Session() as session:
             session.trust_env = False
             req = requests.Request("GET", url, headers=headers).prepare()
             response = SEND(session, req, timeout=6, allow_redirects=False)
+            if evidence is not None:
+                entry = {
+                    "operation": "postmark_details",
+                    "status": response.status_code,
+                }
+                evidence.append(entry)
+                if response.status_code != 200:
+                    try:
+                        body = response.json()
+                    except ValueError:
+                        body = {}
+                    code = body.get("ErrorCode") if isinstance(body, dict) else None
+                    if type(code) is int:
+                        entry["error_code"] = code
+                    if response.status_code == 404 or (
+                        response.status_code == 422 and code == 701
+                    ):
+                        return None
             require(response.status_code == 200, "Sandbox lookup failed")
             return response.json()
 

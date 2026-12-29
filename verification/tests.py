@@ -125,6 +125,32 @@ class Safeguards(TransactionTestCase):
             )
         self.assertFalse(world.effects)
 
+    def test_delayed_details(self):
+        with patch.object(FakeService, "lookup_statuses", [404, 422]):
+            self.sandbox("ok")
+        self.assertEqual(self.live.last_evidence["calls"]["email_lookup"], 3)
+        self.assertEqual(self.live.last_evidence["calls"]["email"], 1)
+
+    def test_details_unauthorized(self):
+        self.check_failed_lookup(401, 1)
+
+    def test_details_exhausted(self):
+        self.check_failed_lookup(422, 4)
+
+    def check_failed_lookup(self, status, count):
+        with (
+            patch.object(FakeService, "lookup_statuses", [status] * 5),
+            self.assertRaisesRegex(
+                AssertionError, "Sandbox lookup failed|Postmark details unavailable"
+            ),
+        ):
+            self.sandbox("ok")
+        evidence = self.live.last_evidence
+        self.assertEqual(evidence["calls"]["email_lookup"], count)
+        self.assertEqual(evidence["calls"]["email"], 1)
+        self.assertNotIn("private", json.dumps(evidence))
+        self.assertEqual(evidence["responses"][-1]["status"], status)
+
     def test_corrupt_readback(self):
         with (
             patch.object(FakeService, "wrong", True),
@@ -163,6 +189,7 @@ class FakeService:
 
     wrong = False
     refuse = False
+    lookup_statuses = None
 
     def __init__(self):
         self.messages = {}
@@ -207,6 +234,9 @@ class FakeService:
             data = {"properties": self.contacts[identity]}
         response = requests.Response()
         response.status_code = 200
+        if "/outbound/" in url and self.lookup_statuses:
+            response.status_code = self.lookup_statuses.pop(0)
+            data = {"ErrorCode": 701, "Message": "private"}
         if self.refuse and url.endswith("/email"):
             response.status_code = 422
             data = {"ErrorCode": 400, "Message": "private"}
