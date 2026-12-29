@@ -32,6 +32,10 @@ kills a worker before it learns the provider ID. A simulated authenticated
 recovers the inspection without resending. Missing evidence leaves it held.
 Operators can [bound read retries and measure recovery](docs/operations.md#bounded-observation-and-workload).
 
+The [live callback rehearsal](verification/RECOVERY.md) adds a Postmark
+check to weekly and manual sandbox runs once an HTTPS relay is configured.
+Check the separate recovery artifact for evidence of a completed run.
+
 ## Resolve missing acknowledgements
 
 A [provider receipt](docs/providers.md#receipt-lookup) can confirm the exact

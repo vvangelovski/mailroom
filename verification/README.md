@@ -134,6 +134,20 @@ timeout before capture can leave a write unobserved. Always investigate the
 run ID before repeating a failed case. No response bodies, credentials or
 recipient addresses belong in the JSON report.
 
+## Cloudflare relay benchmark
+
+[Run the local Worker tests](cloudflare/README.md#run-locally) to compare
+the SQLite-backed Durable Object with the Python relay using the same
+maintenance inspections. CI runs both against simulated providers. No
+Cloudflare credentials or public endpoint are required.
+
+## Public callback verification
+
+The [separate recovery step](RECOVERY.md) uses the maintenance lab and one
+additional sandbox send. It runs after the standard four cases when the
+callback origin is configured. Check the postmark-recovery artifact
+independently of sandbox.json.
+
 ## Recorded sandbox run
 
 [Run 52504246479](https://github.com/vvangelovski/mailroom/actions/runs/52504246479)

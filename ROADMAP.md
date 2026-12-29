@@ -25,6 +25,14 @@ inspection recovers from authenticated feedback before or after lease expiry.
 Without evidence it remains held. The live sandbox run above retained IDs.
 Public callback validation remains open.
 
+## Milestone 23 · Live callback rehearsal
+
+The [rehearsal](verification/RECOVERY.md) connects the maintenance worker
+loss test to an authenticated relay and an independent Postmark record count.
+Offline cases cover missing, mismatched and duplicate evidence. Keep the live
+gate open until a main run produces a passing postmark-recovery artifact.
+The earlier sandbox run cannot establish this result.
+
 ## Before the first pilot
 
 | Question | Evidence required to proceed |
