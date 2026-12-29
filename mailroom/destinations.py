@@ -58,7 +58,15 @@ def key(job):
 
 def destination(job):
     try:
-        config = settings.MAILROOM_DESTINATIONS[(job.plan.tenant, job.account)]
+        resolver = getattr(settings, "MAILROOM_DESTINATION_RESOLVER", None)
+        if resolver is None:
+            config = settings.MAILROOM_DESTINATIONS[(job.plan.tenant, job.account)]
+        else:
+            if isinstance(resolver, str):
+                resolver = import_string(resolver)
+            config = resolver(job.plan.tenant, job.account)
+            if not config:
+                raise Rejected()
         adapter = config["adapter"]
         if isinstance(adapter, str):
             adapter = import_string(adapter)

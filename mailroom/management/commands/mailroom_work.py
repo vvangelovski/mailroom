@@ -1,4 +1,7 @@
 import json
+import signal
+from threading import Event, main_thread, current_thread
+from django.db import close_old_connections
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.utils.module_loading import import_string
@@ -10,11 +13,16 @@ class Command(BaseCommand):
     help = "Run one bounded batch of Mailroom deliveries."
 
     def add_arguments(self, parser):
+        parser.add_argument("--loop", action="store_true")
+        parser.add_argument("--idle-seconds", type=int)
         parser.add_argument("--limit", type=int, default=100)
 
     def handle(self, limit, **options):
         send = getattr(settings, "MAILROOM_SEND", None)
-        if send is None and getattr(settings, "MAILROOM_DESTINATIONS", None):
+        if send is None and (
+            getattr(settings, "MAILROOM_DESTINATION_RESOLVER", None)
+            or getattr(settings, "MAILROOM_DESTINATIONS", None)
+        ):
             send = dispatch
         if isinstance(send, str):
             send = import_string(send)
@@ -22,4 +30,23 @@ class Command(BaseCommand):
             raise CommandError(
                 "Configure MAILROOM_DESTINATIONS or MAILROOM_SEND and a positive limit"
             )
-        return json.dumps(work(send, limit))
+        idle = options["idle_seconds"]
+        if idle is not None and (idle < 1 or not options["loop"]):
+            raise CommandError("Use positive --idle-seconds with --loop")
+        if not options["loop"]:
+            return json.dumps(work(send, limit))
+        stop = Event()
+        main = current_thread() == main_thread()
+        if main:
+            previous = signal.signal(signal.SIGTERM, lambda *_: stop.set())
+        try:
+            while not stop.is_set():
+                close_old_connections()
+                report = work(send, limit, stopped=stop.is_set)
+                if any(report.values()):
+                    self.stdout.write(json.dumps(report))
+                else:
+                    stop.wait(idle or 5)
+        finally:
+            if main:
+                signal.signal(signal.SIGTERM, previous)

@@ -92,13 +92,15 @@ def expire():
     )
 
 
-def work(send=dispatch, limit=100):
+def work(send=dispatch, limit=100, *, stopped=None):
     if connection.in_atomic_block or not connection.get_autocommit():
         raise RuntimeError("Run workers outside transactions")
     if limit < 1:
         raise ValueError("Expected positive limit")
     counts = {"expired": expire()}
     for _ in range(limit):
+        if stopped and stopped():
+            break
         job = _claim(send is dispatch)
         if job is None:
             break
