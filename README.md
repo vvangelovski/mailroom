@@ -110,7 +110,7 @@ SQLite skips the two concurrency tests. With Podman running, use the same enviro
 bash postgres.sh
 ```
 
-The tests use a real [Ledgerroom outbox](https://github.com/vvangelovski/ledgerroom/blob/3e0508926f3adbb39716efa6480b66b4ee1dab84/docs/workers.md) and in-process destination doubles. They make no provider calls. The harness advances retry and pause deadlines directly in the test database.
+The tests use a real [Ledgerroom outbox](https://github.com/vvangelovski/ledgerroom/blob/c4e26f4dcdcc226556884f7f35e2a9187322a7f7/docs/workers.md) and in-process destination doubles. They make no provider calls. The harness advances retry and pause deadlines directly in the test database.
 
 ## Decision
 
