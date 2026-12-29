@@ -2,11 +2,55 @@
 
 # Mailroom
 
-An experiment in handling notifications and outbound API calls in Django. When a CRM update times out, can we recover without sending the customer another email?
+Plan outbound notifications and API calls in Django. If a CRM request times out after an email succeeds, Mailroom keeps the email acknowledged and holds the uncertain request for review.
 
-**Milestone 1 · Feasibility harness.** This repository contains a comparison you can run locally. There is no installable Mailroom package yet.
+**Milestone 2 · Development prototype.** Install from a checkout with Python 3.12+ and Django 5.2 or 6.x. Ledgerroom is optional. You supply the destination adapters.
 
-## What happened
+## Plan a delivery
+
+Run `python -m pip install .`, add `"mailroom"` to `INSTALLED_APPS` and run `python manage.py migrate`. Use the default database. Call the planner in the same transaction as your business change.
+
+```python
+from django.db import transaction
+from mailroom.planner import Route, enqueue
+
+with transaction.atomic():
+    # Save the reservation here.
+    plan = enqueue(
+        tenant="workshop-1",
+        source="bookings",
+        event_id="confirmed-42",
+        event={"kind": "confirmed", "reservation": 42},
+        routes=lambda: [
+            Route("v1", "email", "confirm", "member:9", {"reservation": 42}),
+            Route("v1", "crm", "update", "member:9", {"reservation": 42}),
+        ],
+    )
+```
+
+A tenant, source and event ID identify one decision, even if it has no recipients. The planner stores a fingerprint of the JSON event and freezes the routes on first acceptance. Reusing that identity with different content raises ValueError. The route callable runs inside the transaction. Keep it local and free of external effects. Supply JSON objects with string keys, opaque target references and minimal payloads. Route payloads are stored in clear text. Keep credentials and personal details out.
+
+## Deliver and reconcile
+
+Set `MAILROOM_SEND` to a callable or dotted path and run `python manage.py mailroom_work --limit 100` repeatedly outside transactions. Use one worker on SQLite. PostgreSQL supports concurrent workers.
+
+The callable receives a Delivery. Resolve credentials by `job.plan.tenant` and `job.account`, enforce authorization and check current suppression rules before sending. Use a stable external idempotency key scoped to this deployment and job, independent of the attempt token. Set provider timeouts below the 60-second lease.
+
+| Adapter result | Worker decision |
+| --- | --- |
+| Normal return, including False | Accepted by the adapter. Return only on confirmed acceptance. |
+| Raise `mailroom.worker.Retryable` on a definite rejection | Retry after 5, 10, 20 and 40 seconds. The fifth rejection is terminal. |
+| Other exception or abandoned lease | Unknown. The next batch sweeps expired leases. No automatic resend. |
+
+Review unknown attempts by tenant. Check that the prior worker is stopped and verify remote state before using `mailroom.worker.reconcile(tenant="workshop-1", token=attempt.token, accepted=True, reference="ticket-17")`. Use False only with evidence of rejection. A timeout alone proves neither outcome. If uncertain, leave the job on hold. Restrict this operation to authorized staff. The reference records the decision's evidence.
+
+## Optional Ledgerroom integration
+
+In your application, define `receive = ledger_sender(resolve)` using `mailroom.planner.ledger_sender`. Your resolve function takes a Ledgerroom Event and returns routes. Set `LEDGERROOM_SEND` to the dotted path of receive on a dedicated sender. Acknowledgment means the plan committed. Run the Mailroom worker separately. This adapter assumes a single Ledgerroom source on the default database.
+
+No live email or HubSpot adapters, operator UI, cross-event ordering or exactly-once provider guarantees are included. The next step is a sandbox integration.
+
+## Milestone 1 comparison
 
 We sent one member update to three simulated destinations. Email always succeeds. The CRM first rejects the request, then applies the update and loses the reply. The webhook times out on its first call.
 
@@ -17,7 +61,7 @@ We sent one member update to three simulated destinations. Email always succeeds
 
 The second strategy also survives losing the acknowledgment after committing the plan. The CRM double shows that a write can succeed even when the caller sees a timeout. Fewer calls come at a cost. Someone or something must resolve uncertain outcomes.
 
-## Run the comparison
+## Run the comparison and planner tests
 
 From this checkout with Python 3.12 and Git, in a fresh virtual environment, run
 
@@ -26,7 +70,7 @@ python -m pip install -r requirements.txt
 python -m django test trial --settings=trial.settings -v 2
 ```
 
-SQLite skips concurrent planning. With Podman running, use the same environment for all five tests against a disposable PostgreSQL 16 container.
+SQLite skips the two concurrency tests. With Podman running, use the same environment for the full suite against a disposable PostgreSQL 16 container.
 
 ```sh
 bash postgres.sh
@@ -36,8 +80,8 @@ The tests use a real [Ledgerroom outbox](https://github.com/vvangelovski/ledgerr
 
 ## Decision
 
-Proceed to a persistent planner prototype. A simple callback is still a good fit for a single destination that safely accepts repeated calls.
+A simple callback is still a good fit for a single destination that safely accepts repeated calls.
 
 Read the [two implementations](trial/comparison.py) and [fault scenarios](trial/tests.py). Tests cover replay, an empty plan, tenant isolation, conflicting content, rollback and 32 concurrent submissions using eight threads on PostgreSQL.
 
-This trial assumes one source, synthetic events, one target per destination and a single dispatcher. It stores the full synthetic envelope. Do not use it with real customer data. Production work includes payload minimization, bounded retries, worker leases, operator reconciliation and a real HubSpot sandbox test. No exactly-once external delivery guarantee is implied.
+The original comparison in trial/comparison.py assumes one source, synthetic events, one target per destination and a single dispatcher. It stores the full synthetic envelope. Do not use it with real customer data. Production work includes payload minimization, bounded retries, worker leases, operator reconciliation and a real HubSpot sandbox test. No exactly-once external delivery guarantee is implied.
