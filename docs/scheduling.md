@@ -1,5 +1,7 @@
 # Delivery windows and cancellation
 
+See how to [replace a reminder when a visit moves](use-cases.md#decide-who-receives-a-message-and-when).
+
 Stop old workers before migrating through 0008_account_limits. Upgrade
 producers and workers together. Older workers cannot enforce deadlines.
 Existing deliveries have no window and keep their current due times.

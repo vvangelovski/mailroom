@@ -1,5 +1,7 @@
 # Private inbox
 
+For an internal repair request, [choose how members will see the notice](use-cases.md#choose-a-destination).
+
 Install Mailroom, enable Django auth, sessions and static files, use Django templates with APP_DIRS, and apply migrations through 0005. Include the session, authentication and CSRF middleware. Collect static files for deployment. The built-in inbox works with Django alone.
 
 ## Try it in a checkout

@@ -1,5 +1,7 @@
 # Operating Mailroom
 
+Use the [workshop examples](use-cases.md#operate-multiple-accounts) to choose limits, isolate credentials and handle throttling.
+
 [First delivery](getting-started.md) uses only Django. Upgrade through 0008
 with older workers stopped. These tools run on the default database.
 Use PostgreSQL for concurrent workers. Restrict command access to authorized
@@ -15,9 +17,9 @@ python manage.py mailroom_ops redact --tenant north --days 30
 ```
 
 Stats counts all states and exits nonzero with --alert when any unresolved
-attempt has aged past the seconds threshold. Observe calls the adapter's
-read-only observed(job) even during preview. Only literal True may confirm
-a result. No negative read authorizes a retry. Page using --after with the
+attempt has aged past the seconds threshold. Observe performs remote reads even during preview. SDK providers can
+return a [matching receipt](providers.md#receipt-lookup). For boolean
+probes, only literal True confirms a result. No negative read authorizes a retry. Page using --after with the
 last attempt ID. Apply confirms independently per attempt.
 
 Resolve expects an array of up to 1,000 decisions (1 MiB total), each with
@@ -82,5 +84,6 @@ stay unknown. Test with synthetic signals and API errors before enabling.
 
 See the [supported entry points](providers.md) for the application contract.
 Migration 0008 adds account counters. The optional bridge uses Anymail 15.
-Tests cover simulated providers and local SMTP. Live ESP and HubSpot
-accounts remain unverified. The package has no required Rooms dependencies.
+The [recorded sandbox run](../verification/README.md#recorded-sandbox-run)
+verified HubSpot and Postmark acceptance. Public callback delivery and
+production reliability remain untested. The package has no required Rooms dependencies.

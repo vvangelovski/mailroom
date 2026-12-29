@@ -1,5 +1,7 @@
 # First delivery and recovery
 
+For a multi-destination example, [plan a maintenance inspection](use-cases.md#plan-an-inspection).
+
 Use Python 3.12 in a fresh virtual environment. From the checkout run
 `python -m pip install .` and `python -I ci/tutorial.py`. This runs every
 Python block below in order in an isolated interpreter. The example uses

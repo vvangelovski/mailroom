@@ -4,13 +4,27 @@
 
 Track outbound side effects in Django, one destination at a time. If a CRM request times out after an email succeeds, Mailroom keeps the email acknowledged and holds the uncertain request for review.
 
-**Milestone 21 · Development prototype.** Install from a checkout with Python 3.12+ and Django 5.2 or 6.x. Ledgerroom and Backroom are optional. [Configure email, HubSpot, signed webhooks or debug delivery](docs/adapters.md).
+**Development prototype · 0.1.0.dev0.** Install from a checkout with Python 3.12+ and Django 5.2 or 6.x. Ledgerroom and Backroom are optional. [Configure email, HubSpot, signed webhooks or debug delivery](docs/adapters.md).
 
 [Run the getting-started tutorial](docs/getting-started.md) · [Operations and integration guide](docs/operations.md)
 
 [Build a provider and configure account limits](docs/providers.md) · [Upgrade contract](docs/providers.md#upgrades)
 
-[Run the provider simulations and maintenance benchmark](verification/README.md)
+[Choose a feature by use case](docs/use-cases.md) · [Release roadmap](ROADMAP.md) · [Run the maintenance benchmark](verification/README.md)
+
+## What happened when replies were lost?
+
+In the [29 December 2026 sandbox run](https://github.com/vvangelovski/mailroom/actions/runs/52504246479),
+four inspections produced four HubSpot contact writes, four Postmark sandbox
+submissions and four local signed webhooks. Five of the 12 outcomes were
+initially unknown. All five were confirmed without another send. The harness
+recorded no duplicates, false acceptances or remaining holds.
+
+Postmark needed 11 detail lookups for four submissions. The harness retained
+the message IDs before dropping replies. If your application loses the ID
+and has no other evidence, leave the delivery on hold. The run measured
+provider acceptance, not inbox arrival or exactly-once delivery.
+[See the four cases and limitations](verification/README.md#recorded-sandbox-run).
 
 ## Resolve missing acknowledgements
 
@@ -91,9 +105,10 @@ The callable receives a Delivery. Resolve credentials by `job.plan.tenant` and `
 
 | Adapter result | Worker decision |
 | --- | --- |
-| Normal return, including False | Accepted by the adapter. Return only on confirmed acceptance. |
+| Legacy sender returns normally, even with False | The worker records acceptance. SDK providers must return None on acceptance. |
 | Raise `mailroom.worker.Retryable` on a definite rejection | Retry after 5, 10, 20 and 40 seconds. The fifth rejection is terminal. |
-| Other exception or abandoned lease | Unknown. The next batch sweeps expired leases. No automatic resend. |
+| Raise `Rejected` | The worker records a definite failure. |
+| Unconfirmed exception or abandoned lease | Hold as unknown unless a probe confirms acceptance. The next batch sweeps expired leases. |
 
 Review unknown attempts by tenant. Check that the prior worker is stopped and verify remote state before using `mailroom.worker.reconcile(tenant="workshop-1", token=attempt.token, accepted=True, reference="ticket-17")`. Use False only with evidence of rejection. A timeout alone proves neither outcome. If uncertain, leave the job on hold. Restrict this operation to authorized staff. The reference records the decision's evidence.
 
@@ -101,7 +116,7 @@ Review unknown attempts by tenant. Check that the prior worker is stopped and ve
 
 In your application, define `receive = ledger_sender(resolve)` using `mailroom.planner.ledger_sender`. Your resolve function takes a Ledgerroom Event and returns routes. Set `LEDGERROOM_SEND` to the dotted path of receive on a dedicated sender. Acknowledgment means the plan committed. Run the Mailroom worker separately. This adapter assumes a single Ledgerroom source on the default database.
 
-SMTP replay is tested with Mailpit. HubSpot uses a local fault simulation. Provider delivery can repeat after an uncertain result.
+The [inspection example](docs/use-cases.md#plan-an-inspection) shows which component owns each step from event publication through provider confirmation.
 
 ## Milestone 1 comparison
 

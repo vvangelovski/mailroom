@@ -1,5 +1,7 @@
 # Email provider feedback
 
+See how a trusted callback can [resolve an uncertain submission](use-cases.md#investigate-a-missing-reply).
+
 Migrate through 0006. This optional endpoint consumes a normalized relay
 protocol. You operate the relay and verify the original provider callback
 with its provider-specific mechanism before translating it. Use TLS and
