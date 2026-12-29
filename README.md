@@ -2,13 +2,20 @@
 
 # Mailroom
 
-Plan outbound notifications and API calls in Django. If a CRM request times out after an email succeeds, Mailroom keeps the email acknowledged and holds the uncertain request for review.
+Track outbound side effects in Django, one destination at a time. If a CRM request times out after an email succeeds, Mailroom keeps the email acknowledged and holds the uncertain request for review.
 
 **Milestone 21 · Development prototype.** Install from a checkout with Python 3.12+ and Django 5.2 or 6.x. Ledgerroom and Backroom are optional. [Configure email, HubSpot, signed webhooks or debug delivery](docs/adapters.md).
 
 [Run the getting-started tutorial](docs/getting-started.md) · [Operations and integration guide](docs/operations.md)
 
 [Build a provider and configure account limits](docs/providers.md) · [Upgrade contract](docs/providers.md#upgrades)
+
+## Resolve missing acknowledgements
+
+A [provider receipt](docs/providers.md#receipt-lookup) can confirm the exact
+delivery during an observation sweep. A missing receipt never triggers a resend.
+The [optional Anymail bridge](docs/operations.md#optional-anymail) distinguishes
+invalid addresses from unclassified bounces and supports opt-in API error handling.
 
 ## Distinguish SMTP failures
 

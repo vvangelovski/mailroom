@@ -57,3 +57,36 @@ and 3,000 attempts. Two waves of definite temporary failures preceded
 1,000 unique acceptances. The worker used a simulated clock for retry delays
 and a local fake receiver. This measures database and worker work for one
 account with one worker. It cannot predict live provider throughput.
+
+## Receipt lookup
+
+The experimental Receipt type is additive. Existing providers may keep
+observed(message). For stronger correlation implement a read-only method
+on your SDK provider, for example
+
+```python
+from mailroom.sdk import Receipt
+
+def lookup_receipt(self, message):
+    account = self.accounts[message.tenant, message.account]
+    row = account.lookup(message.idempotency_key)
+    if row and row.accepted and row.target == message.target:
+        return Receipt(row.external_key, row.receipt_id)
+    return None
+```
+
+Use the identity returned by the remote system. Copying the requested key
+onto an unrelated response would defeat the check. Require evidence of the
+intended operation and revision. Keep the reference non-sensitive, nonblank
+and at most 128 characters. Do not return a response body.
+
+When this method exists, the SDK defers recovery to observe and bypasses
+the legacy immediate boolean probe. After a timeout or abandoned lease,
+inspect list(observe(tenant)) outside transactions. Run with apply=True
+to record the matching reference and actor mailroom.observe. Schedule
+bounded sweeps per tenant and advance the cursor with after=last_id within
+each pass. Revisit unresolved rows on the next pass. Missing, mismatched or
+unavailable evidence leaves the attempt held. A provider key alone never
+authorizes replay. The five-case check_adapter helper supports both
+immediate probes and delayed receipts. Test receipt-based recovery with a worker and a sweep as
+in [the recovery tests](../trial/test_recovery.py).

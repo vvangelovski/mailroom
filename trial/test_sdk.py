@@ -43,6 +43,20 @@ def config(provider, **policy):
 
 
 class SDK(TransactionTestCase):
+    def test_receipt_contract(self):
+        from mailroom.sdk import Receipt
+
+        class Remote(Fake):
+            def observed(self, msg):
+                raise AssertionError("Do not fall back to a boolean")
+
+            def lookup_receipt(self, msg):
+                if self.case == "confirmed":
+                    return Receipt(msg.idempotency_key, "record-42")
+                return None
+
+        check_adapter(Remote, plan("one", route).deliveries.get())
+
     def test_contract(self):
         job = plan("one", route).deliveries.get()
         check_adapter(Fake, job)
@@ -159,7 +173,7 @@ class SDK(TransactionTestCase):
         self.assertEqual(
             set(api.__all__),
             set(
-                "Adapter Message Policy Provider Rejected Retryable Uncertain check_adapter Notification Route enqueue work reconcile metrics decisions observe redact".split()
+                "Adapter Message Policy Provider Receipt Rejected Retryable Uncertain check_adapter Notification Route enqueue work reconcile metrics decisions observe redact".split()
             ),
         )
         with self.assertRaises(ValueError):
