@@ -138,11 +138,20 @@ def confirm_email(world):
     if world.sandbox:
         # Only report acceptance after an independent, authenticated lookup.
         live = world.sandbox
-        info = live.get(
-            "https://api.postmarkapp.com/messages/outbound/" + message_id + "/details",
-            live.post,
-        )
-        world.calls["email_lookup"] += 1
+        for delay in (0, 2, 4, 8):
+            if delay:
+                sleep(delay)
+            world.calls["email_lookup"] += 1
+            info = live.get(
+                "https://api.postmarkapp.com/messages/outbound/"
+                + message_id
+                + "/details",
+                live.post,
+                evidence=world.responses,
+            )
+            if info is not None:
+                break
+        require(info is not None, "Postmark details unavailable")
         require(
             info["MessageID"] == message_id
             and info["Subject"] == "Inspection " + world.run,
