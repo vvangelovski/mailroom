@@ -13,7 +13,7 @@
       "writes": 7,
       "reads": 0,
       "median_sql": 204,
-      "median_case_ms": 6.36
+      "median_case_ms": 5.48
     },
     {
       "workload": "maintenance",
@@ -26,7 +26,7 @@
       "writes": 13,
       "reads": 0,
       "median_sql": 223,
-      "median_case_ms": 6.79
+      "median_case_ms": 6.03
     },
     {
       "workload": "maintenance",
@@ -39,7 +39,7 @@
       "writes": 13,
       "reads": 0,
       "median_sql": 203,
-      "median_case_ms": 42.47
+      "median_case_ms": 38.02
     },
     {
       "workload": "maintenance",
@@ -51,8 +51,8 @@
       "unacknowledged": 1,
       "writes": 8,
       "reads": 6,
-      "median_sql": 525,
-      "median_case_ms": 17.93
+      "median_sql": 521,
+      "median_case_ms": 17.76
     },
     {
       "workload": "maintenance",
@@ -65,7 +65,7 @@
       "writes": 7,
       "reads": 0,
       "median_sql": 204,
-      "median_case_ms": 6.19
+      "median_case_ms": 5.53
     },
     {
       "workload": "maintenance",
@@ -78,7 +78,7 @@
       "writes": 13,
       "reads": 0,
       "median_sql": 223,
-      "median_case_ms": 7.09
+      "median_case_ms": 5.98
     },
     {
       "workload": "maintenance",
@@ -91,7 +91,7 @@
       "writes": 13,
       "reads": 0,
       "median_sql": 203,
-      "median_case_ms": 39.23
+      "median_case_ms": 37.06
     },
     {
       "workload": "maintenance",
@@ -103,8 +103,8 @@
       "unacknowledged": 1,
       "writes": 8,
       "reads": 6,
-      "median_sql": 525,
-      "median_case_ms": 18.01
+      "median_sql": 521,
+      "median_case_ms": 17.43
     },
     {
       "workload": "procurement",
@@ -117,7 +117,7 @@
       "writes": 7,
       "reads": 0,
       "median_sql": 85,
-      "median_case_ms": 1.49
+      "median_case_ms": 1.33
     },
     {
       "workload": "procurement",
@@ -130,7 +130,7 @@
       "writes": 13,
       "reads": 0,
       "median_sql": 105,
-      "median_case_ms": 2.16
+      "median_case_ms": 1.91
     },
     {
       "workload": "procurement",
@@ -143,7 +143,7 @@
       "writes": 13,
       "reads": 0,
       "median_sql": 98,
-      "median_case_ms": 38.17
+      "median_case_ms": 33.81
     },
     {
       "workload": "procurement",
@@ -155,8 +155,8 @@
       "unacknowledged": 1,
       "writes": 8,
       "reads": 6,
-      "median_sql": 420,
-      "median_case_ms": 14.55
+      "median_sql": 416,
+      "median_case_ms": 13.93
     },
     {
       "workload": "procurement",
@@ -169,7 +169,7 @@
       "writes": 7,
       "reads": 0,
       "median_sql": 85,
-      "median_case_ms": 1.48
+      "median_case_ms": 1.28
     },
     {
       "workload": "procurement",
@@ -182,7 +182,7 @@
       "writes": 13,
       "reads": 0,
       "median_sql": 105,
-      "median_case_ms": 2.34
+      "median_case_ms": 1.89
     },
     {
       "workload": "procurement",
@@ -195,7 +195,7 @@
       "writes": 13,
       "reads": 0,
       "median_sql": 98,
-      "median_case_ms": 37.9
+      "median_case_ms": 33.96
     },
     {
       "workload": "procurement",
@@ -207,29 +207,41 @@
       "unacknowledged": 1,
       "writes": 8,
       "reads": 6,
-      "median_sql": 420,
-      "median_case_ms": 14.95
+      "median_sql": 416,
+      "median_case_ms": 13.79
     }
   ],
   "fair": {
-    "busy_p50_ms": 392.43,
-    "busy_p95_ms": 705.72,
-    "quiet_p50_ms": 66.66,
-    "quiet_p95_ms": 139.33,
-    "per_second": 134.89
+    "busy_p50_ms": 350.47,
+    "busy_p95_ms": 625.41,
+    "quiet_p50_ms": 56.49,
+    "quiet_p95_ms": 119.44,
+    "per_second": 151.82
   },
   "fifo": {
-    "busy_p50_ms": 348.46,
-    "busy_p95_ms": 669.12,
-    "quiet_p50_ms": 732.57,
-    "quiet_p95_ms": 766.69,
-    "per_second": 129.55
+    "busy_p50_ms": 288.19,
+    "busy_p95_ms": 560.04,
+    "quiet_p50_ms": 620.78,
+    "quiet_p95_ms": 653.31,
+    "per_second": 151.7
+  },
+  "scale": {
+    "deliveries": 1000,
+    "queries": 10009,
+    "per_second": 311.96,
+    "queries_per_delivery": 10.009
+  },
+  "batch": {
+    "deliveries": 1000,
+    "queries": 1203,
+    "per_second": 1458.49,
+    "queries_per_delivery": 1.203
   },
   "restore": [
     {
       "database": "sqlite",
       "backup_bytes": 376832,
-      "restore_and_review_ms": 18.85,
+      "restore_and_review_ms": 17.94,
       "quarantined": 2,
       "confirmed": 1,
       "released": 1,
@@ -239,7 +251,7 @@
     {
       "database": "sqlite",
       "backup_bytes": 376832,
-      "restore_and_review_ms": 19.7,
+      "restore_and_review_ms": 21.84,
       "quarantined": 2,
       "confirmed": 1,
       "released": 1,
@@ -249,7 +261,7 @@
     {
       "database": "sqlite",
       "backup_bytes": 376832,
-      "restore_and_review_ms": 20.38,
+      "restore_and_review_ms": 17.18,
       "quarantined": 2,
       "confirmed": 1,
       "released": 1,

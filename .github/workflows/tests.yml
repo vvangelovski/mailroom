@@ -86,3 +86,21 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install . 'Django~=5.2.0' -r trial/frontroom-requirements.txt
       - run: python -m django test trial.frontroom_checks --settings=trial.frontroom_settings
+  optional-providers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      AWS_EC2_METADATA_DISABLED: 'true'
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install '.[aws,telemetry]' cfn-lint
+      - run: cfn-lint verification/aws-probe.yml
+      - run: python -m django test verification.aws_tests trial.test_batch --settings=verification.settings
+      - run: python -c 'from mailroom.telemetry import opentelemetry, DeliveryEvent; opentelemetry()(DeliveryEvent("accepted", 1.0, 1))'

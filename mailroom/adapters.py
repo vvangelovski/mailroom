@@ -14,11 +14,14 @@ from django.core.mail import EmailMultiAlternatives
 from django.core.validators import validate_email
 from django.template.loader import render_to_string
 
-from .smtp import send_email
+from .capabilities import Capabilities
 from .destinations import Rejected, Retryable, Uncertain
+from .smtp import send_email
 
 
 class Debug:
+    capabilities = Capabilities(retry_owner="mailroom")
+
     def send(self, job, key):
         logging.getLogger("mailroom.debug").info(
             "Dry run delivery=%s key=%s", job.pk, key
@@ -37,6 +40,9 @@ class Email:
         feedback=False,
         postmark_source=None,
     ):
+        self.capabilities = Capabilities(
+            authenticated_feedback=bool(postmark_source or feedback)
+        )
         self.postmark_source = postmark_source
         self.feedback = feedback
         self.recipient = recipient
@@ -114,6 +120,8 @@ def request(url, method, headers, body, timeout):
 
 
 class Webhook:
+    capabilities = Capabilities(retry_owner="mailroom")
+
     def __init__(self, *, url, secret, headers=None, timeout=5):
         self.url = url
         self.secret = secret
@@ -148,6 +156,8 @@ class Webhook:
 
 class HubSpot:
     """Single-contact projection with application-owned revision and unique ID."""
+
+    capabilities = Capabilities(retry_owner="mailroom", convergence_probe=True)
 
     base = "https://api.hubapi.com/crm/objects/2026-09/contacts/batch/"
 

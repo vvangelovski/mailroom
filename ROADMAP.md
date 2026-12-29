@@ -57,7 +57,7 @@ The [CloudFormation stack](verification/aws/README.md) runs the shared relay
 protocol on Lambda with conditional DynamoDB writes. The maintenance lab
 exercises the embedded handler with simulated providers across all dispatchers.
 The deployed AWS relay passed one live sandbox rehearsal. Cloudflare remains
-an optional alternative tested locally. The [feasibility study](FEASIBILITY.md#where-to-improve-next)
+an optional alternative tested locally. The [feasibility study](FEASIBILITY.md#m45-feasibility-review)
 prioritizes read-timeout diagnosis, zero-send setup checks and evidence isolation
 before broader rollout.
 
@@ -70,6 +70,22 @@ before broader rollout.
 | 33 | [Shared replay and isolation tests](verification/RECOVERY.md#check-evidence-isolation) across three local relays | Run the opt-in probe on an independent disposable deployment. |
 | 34 | [Two-workload comparison](verification/BENCHMARKS.md) and mixed tenant latency reports | Repeat with private Flowroom, PostgreSQL and a production broker. |
 | 35 | [Database snapshot drill](verification/BENCHMARKS.md#restore-drill) with replay protection | Run the PostgreSQL clone path and time a human-led rehearsal. |
+
+## Milestones 36 to 45 · Worker cost and optional AWS
+
+| Milestone | Available in this checkout | Remaining evidence |
+| --- | --- | --- |
+| 36 | [SQL profiles](verification/BENCHMARKS.md#worker-cost-before-and-after), joined plans and conditional account reservation | Reduce cold-path latency and measure on PostgreSQL |
+| 37 | [Native batch claims and completion](docs/providers.md#native-batches) with independent leases | Repeat with production request sizes |
+| 38 | Delivery-only row locks, locked-plan regression and [tenant waits](verification/BENCHMARKS.md#mixed-tenants) | Validate concurrent PostgreSQL workers in CI |
+| 39 | [Capabilities](docs/providers.md#interpret-capabilities) for retry ownership, evidence and deduplication | Independent adapter review |
+| 40 | [Completion observer and optional OpenTelemetry](docs/providers.md#observe-worker-completions) | Test exporter overhead under load |
+| 41 | [Optional SDK and offline contracts](docs/aws.md#verify-without-aws-access) | Exercise scoped AWS roles |
+| 42 | [SES v2 single-recipient sends](docs/aws.md#configure-a-destination) and signed attempt correlation | Verify a regional sender |
+| 43 | [SNS through SQS](docs/aws.md#process-ses-feedback), replay handling and suppression | Rehearse live redrive and complaints |
+| 44 | [SQS standard and FIFO](docs/aws.md) with per-entry outcomes | Verify consumer deduplication across retries |
+| 45 | [EventBridge partial results and disposable probe](docs/aws.md#optional-live-probe) | Run the optional stack in an isolated account |
+
 
 ## Before the first pilot
 

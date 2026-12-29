@@ -2,17 +2,19 @@
 
 from collections import deque
 from datetime import timedelta
+from time import monotonic
 from uuid import uuid4
 
 from django.conf import settings
 from django.db import connection, transaction
+from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
-from django.db.models import Exists, OuterRef, Q
+from .destinations import Policy, Rejected, Retryable, dispatch, policy
 from .models import Attempt, Delivery, Window
-from .destinations import dispatch, policy, Retryable, Rejected, Policy
-from .scheduling import overdue, expire_pending
 from .preferences import check, validate
+from .scheduling import expire_pending, overdue
+from .telemetry import emit
 
 
 @transaction.atomic
@@ -28,7 +30,7 @@ def _claim(registered=False, *, tenant=None):
         ).filter(Q(owner__isnull=False) | Q(available__gt=now))
         eligible &= ~Exists(busy)
     candidates = candidates.filter(eligible | Q(expires_at__lte=now))
-    candidates = candidates.order_by("due", "pk")
+    candidates = candidates.select_related("plan").order_by("due", "pk")
     if connection.vendor == "sqlite":
         # SQLite can use the (state, due, rowid) index directly for each
         # equality scan. IN plus ORDER BY otherwise sorts the entire backlog.
@@ -42,7 +44,8 @@ def _claim(registered=False, *, tenant=None):
         job = (
             candidates.filter(state__in=["ready", "retry"])
             .select_for_update(
-                skip_locked=connection.features.has_select_for_update_skip_locked
+                skip_locked=connection.features.has_select_for_update_skip_locked,
+                of=("self",) if connection.features.has_select_for_update_of else (),
             )
             .first()
         )
@@ -60,28 +63,46 @@ def _claim(registered=False, *, tenant=None):
     job.state = "sending"
     job.lease = uuid4()
     if registered:
-        window, _ = Window.objects.select_for_update().get_or_create(
-            tenant=job.plan.tenant, account=job.account, defaults={"available": now}
-        )
-        if window.owner or window.available > now:
-            return None
-        if overdue(job, timezone.now()):
-            return expire_pending(job)
-        window.owner = job.lease
         options = policy(job)
-        window.available = now + timedelta(seconds=options.spacing)
-        if options.quota:
-            period = timedelta(seconds=options.period)
-            if window.period_start is None or now >= window.period_start + period:
-                window.period_start = now
-                window.used = 0
-            window.used += 1
-            if window.used >= options.quota:
-                window.available = max(window.available, window.period_start + period)
-        window.save()
+        # Atomic compare-and-set on a warm account. Deadlines and quotas
+        # require rechecking the clock or counters after taking the lock.
+        reserved = (
+            job.expires_at is None
+            and not options.quota
+            and Window.objects.filter(
+                tenant=job.plan.tenant,
+                account=job.account,
+                owner=None,
+                available__lte=now,
+            ).update(
+                owner=job.lease, available=now + timedelta(seconds=options.spacing)
+            )
+        )
+        if not reserved:
+            window, _ = Window.objects.select_for_update().get_or_create(
+                tenant=job.plan.tenant, account=job.account, defaults={"available": now}
+            )
+            if window.owner or window.available > now:
+                return None
+            if overdue(job, timezone.now()):
+                return expire_pending(job)
+            window.owner = job.lease
+            window.available = now + timedelta(seconds=options.spacing)
+            if options.quota:
+                period = timedelta(seconds=options.period)
+                if window.period_start is None or now >= window.period_start + period:
+                    window.period_start = now
+                    window.used = 0
+                window.used += 1
+                if window.used >= options.quota:
+                    window.available = max(
+                        window.available, window.period_start + period
+                    )
+            window.save()
+    job._registered = registered
     job.attempts += 1
     job.due = now + timedelta(seconds=60)
-    job.save()
+    job.save(update_fields=["state", "lease", "attempts", "due"])
     Attempt.objects.create(delivery=job, token=job.lease)
     return job
 
@@ -93,7 +114,7 @@ def _finish(job, state, diagnostic="", delay=0):
     early = None
     if job.channel == "email":
         attempt = Attempt.objects.select_for_update().get(token=job.lease)
-        early = attempt.feedback.filter(kind="delivered").first()
+        early = attempt.feedback.filter(kind__in=["accepted", "delivered"]).first()
         if early:
             state, diagnostic = "accepted", "early_feedback"
     due = now + timedelta(seconds=delay) if state == "retry" else now
@@ -102,7 +123,12 @@ def _finish(job, state, diagnostic="", delay=0):
     ).update(state=state, lease=None, due=due)
     if not changed:
         return "lost"
-    window = Window.objects.select_for_update().filter(owner=job.lease).first()
+    window = None
+    if getattr(job, "_registered", True):
+        if state == "accepted":
+            Window.objects.filter(owner=job.lease).update(owner=None, failures=0)
+        else:
+            window = Window.objects.select_for_update().filter(owner=job.lease).first()
     if window:
         if diagnostic == "throttled":
             window.available = max(window.available, now + timedelta(seconds=delay))
@@ -187,6 +213,7 @@ def work(send=dispatch, limit=100, *, stopped=None, fair=False):
         options = policy(job) if send is dispatch else Policy()
         diagnostic = ""
         delay = 0
+        started = monotonic()
         try:
             outcome = send(job)
         except Retryable as exc:
@@ -196,7 +223,7 @@ def work(send=dispatch, limit=100, *, stopped=None, fair=False):
         except Rejected:
             state = "failed"
             diagnostic = "rejected"
-        except Exception:
+        except Exception:  # noqa: BLE001 - hold ambiguous provider failures
             state = "unknown"
             diagnostic = "unconfirmed"
         else:
@@ -204,6 +231,7 @@ def work(send=dispatch, limit=100, *, stopped=None, fair=False):
             if send is dispatch and outcome == "observed":
                 diagnostic = "observed"
         result = _finish(job, state, diagnostic, delay)
+        emit(result, started)
         counts[result] = counts.get(result, 0) + 1
     return counts
 

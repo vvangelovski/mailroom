@@ -14,7 +14,11 @@ Track outbound side effects in Django, one destination at a time. If a CRM reque
 
 [Compare inspections and purchase approvals](verification/BENCHMARKS.md) · [Verify a provider](docs/conformance.md) · [Archive or restore a queue](docs/lifecycle.md)
 
+[Batch machine deliveries](docs/providers.md#native-batches) · [Observe worker completions](docs/providers.md#observe-worker-completions) · [Optional SQS, EventBridge and SES](docs/aws.md)
+
 ## Is Mailroom a fit?
+
+- **Draining a backlog?** [Compare single and batch workers](verification/BENCHMARKS.md#worker-cost-before-and-after). Only independent machine deliveries qualify for batching. Recipient notifications keep their individual policy checks.
 
 - **Trying it locally?** [Run a two-destination example](docs/getting-started.md) with SQLite and no credentials.
 - **Choosing between a queue and Mailroom?** [Read the feasibility study](FEASIBILITY.md). It compares missing and duplicate effects, holds and SQL cost.
