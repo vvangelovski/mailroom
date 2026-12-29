@@ -1,5 +1,7 @@
 # Delivery operations in Backroom
 
+Follow the [missing dispatch example](use-cases.md#investigate-a-missing-reply) to decide whether to confirm, retry or wait.
+
 The integration is optional. Mailroom uses Django alone for planning and dispatch. The dashboard runs without Ledgerroom. No Mailroom models need to be registered with the admin site.
 
 ## Installation

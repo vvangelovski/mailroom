@@ -132,3 +132,34 @@ public webhook transport and provider throttling remain simulated. A real
 timeout before capture can leave a write unobserved. Always investigate the
 run ID before repeating a failed case. No response bodies, credentials or
 recipient addresses belong in the JSON report.
+
+## Recorded sandbox run
+
+[Run 52504246479](https://github.com/vvangelovski/mailroom/actions/runs/52504246479)
+passed on 29 December 2026 at [361e39c](https://github.com/vvangelovski/mailroom/tree/361e39c318581340bf82d5d4ca0c137188e46cf7).
+The sandbox job verified the unique HubSpot property and exercised two
+external services plus an in-process signed webhook receiver.
+
+| Case | Initially unknown | Postmark detail reads | Final result |
+| --- | --- | ---: | --- |
+| Normal | None | 2 | 3 accepted |
+| Replies withheld | CRM, email, webhook | 3 | 3 accepted |
+| CRM worker interrupted | CRM | 3 | 3 accepted |
+| Email worker interrupted | Email | 3 | 3 accepted |
+
+Each of the 12 deliveries had one attempt and one recorded effect. Four
+external outcomes and one local webhook outcome went from unknown to
+confirmed. The harness recorded 32 network requests, including 11 Postmark
+detail reads. It found zero duplicate effects, false acceptances or holds.
+The webhook never crossed the network.
+
+HubSpot read-back checked the external ID, revision and inspection result.
+The harness captured the Postmark ID before simulating lost replies, then
+checked the ID and subject via the details API and emitted a correlated
+signal. The worker interruptions were injected exceptions. There was no
+public callback or real inbox delivery. Two to three reads per submission
+describe this run only. They are not a suggested retry limit.
+
+The separate 42-delivery simulation deliberately includes missing evidence.
+Its five unresolved outcomes are expected. Never add the two samples
+together to estimate a real-world recovery rate.

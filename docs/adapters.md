@@ -1,5 +1,7 @@
 # Delivery adapters
 
+Compare [email, CRM and webhook routes](use-cases.md#choose-a-destination) for one inspection.
+
 Mailroom needs only Django. Ledgerroom, Backroom and the other Roomkit packages are optional. Stop old workers, migrate the default database through 0008 and restart with consistent settings. A legacy MAILROOM_SEND callback takes precedence and bypasses the registry, including its account limits.
 
 ## Start with a dry run
@@ -80,7 +82,7 @@ The [contacts adapter](https://developers.hubspot.com/docs/api-reference/latest/
 
 An observation proves current state, not how many downstream automations ran. Remote updates are not conditional writes. Another writer or a delayed request can still race this check. Use a single owner for these fields and reconcile unexpected changes.
 
-For an optional live sandbox check, configure only the CRM route above against a disposable test account. Confirm one contact with last_booking 42, replay the same event, then try a new event at revision 6. The stale delivery must fail without modifying revision 7. Clean up the synthetic contact in the test account. CI uses local doubles and never needs these credentials.
+For an optional live sandbox check, configure only the CRM route above against a disposable test account. Confirm one contact with last_booking 42, replay the same event, then try a new event at revision 6. The stale delivery must fail without modifying revision 7. Clean up the synthetic contact in the test account. Pull request checks use doubles. The [separate sandbox workflow](../verification/README.md#controlled-provider-smoke-test) requires dedicated test credentials.
 
 ## Webhook receiver
 

@@ -1,5 +1,7 @@
 # Notification preferences and suppression
 
+See how [topic choices and channel blocks](use-cases.md#decide-who-receives-a-message-and-when) affect a waiting reminder.
+
 A Notification is a Route with a channel and topic. The application identifies the tenant and recipient, authorizes the caller and chooses stable opaque IDs. Mailroom stores decisions and applies them when planning and claiming notification work. There is no public preferences endpoint.
 
 ## Recipient choices

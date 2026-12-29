@@ -1,5 +1,7 @@
 # Provider contract v1
 
+See how a shipping or dispatch provider can [prove acceptance after a lost reply](use-cases.md#investigate-a-missing-reply).
+
 For application code import from mailroom.api after Django setup. Provider
 modules can import mailroom.sdk before setup. The package remains pre-release.
 The v1 compatibility boundary covers the documented entry points, delivery
