@@ -7,6 +7,10 @@ on:
     - cron: '17 6 * * 2'
   workflow_dispatch:
     inputs:
+      preflight_only:
+        description: Check Postmark and relay setup without sending (overrides both options)
+        type: boolean
+        default: false
       recovery_only:
         description: Run only Postmark recovery (one sandbox send, overrides sandbox)
         type: boolean
@@ -20,9 +24,14 @@ permissions:
 jobs:
   simulation:
     env:
+      MAILROOM_AWS: "1"
       MAILROOM_CLOUDFLARE: "1"
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+      MAILROOM_INSPECTIONS: "1000"
+      MAILROOM_REPORTS: ${{ github.workspace }}
+      MAILROOM_SCALE: "1000"
+      MAILROOM_OUTAGE_REPORTS: ${{ github.workspace }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:16-alpine
@@ -57,6 +66,8 @@ jobs:
           path: roomkit
           persist-credentials: false
       - run: python -m pip install -r roomkit/examples/maintenance/requirements-rooms.txt 'psycopg[binary]==3.3.11'
+      - run: python -m pip install -r verification/aws/requirements.txt
+      - run: cfn-lint verification/aws/mailroom-relay.yaml
       - run: sh verification/maintenance.sh roomkit
       - run: sh verification/maintenance.sh roomkit
         env:
@@ -64,12 +75,51 @@ jobs:
           PGHOST: localhost
           PGUSER: postgres
           PGPASSWORD: postgres
+      - uses: actions/upload-artifact@v4
+        with:
+          name: maintenance-outage
+          path: outage-*.json
+          if-no-files-found: error
+      - run: python -m pip install -r verification/comparison-requirements.txt
+      - run: sh verification/evaluation.sh roomkit
+      - name: Match restore tools to the PostgreSQL 16 service
+        run: |
+          tools=/usr/lib/postgresql/16/bin
+          if [ ! -x "$tools/pg_restore" ]; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client-16
+          fi
+          for tool in pg_dump pg_restore createdb dropdb; do
+            "$tools/$tool" --version | grep -F 'PostgreSQL) 16.'
+          done
+          echo "$tools" >> "$GITHUB_PATH"
+      - run: sh verification/evaluation.sh roomkit
+        env:
+          LAB_POSTGRES: "1"
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: postgres
+      - name: Check complete benchmark reports
+        run: |
+          python -m verification.scorecard . > scorecard-ci-sqlite.json
+          python -m verification.scorecard --database postgresql . > scorecard-ci-postgresql.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: delivery-evaluation
+          path: |
+            comparison-*.json
+            crash-*.json
+            scale-*.json
+            contention-*.json
+            restore-*.json
+            scorecard-ci-*.json
+          if-no-files-found: error
   sandbox:
     needs: simulation
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'schedule' ||
-       (github.event_name == 'workflow_dispatch' && (inputs.sandbox || inputs.recovery_only)))
+       (github.event_name == 'workflow_dispatch' && (inputs.sandbox || inputs.recovery_only || inputs.preflight_only)))
     environment: provider-sandbox
     concurrency:
       group: mailroom-provider-sandbox
@@ -85,12 +135,12 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install -r verification/requirements.txt
       - name: Require callback URL for recovery-only runs
-        if: inputs.recovery_only && vars.VERIFY_CALLBACK_URL == ''
+        if: (inputs.recovery_only || inputs.preflight_only) && vars.VERIFY_CALLBACK_URL == ''
         run: |
           echo "::error::Set VERIFY_CALLBACK_URL in the provider-sandbox environment."
           exit 1
       - run: python -m verification.runner --sandbox --report sandbox.json
-        if: ${{ !inputs.recovery_only }}
+        if: ${{ !inputs.recovery_only && !inputs.preflight_only }}
         env:
           VERIFY_MODE: sandbox
           VERIFY_HUBSPOT_TOKEN: ${{ secrets.VERIFY_HUBSPOT_TOKEN }}
@@ -99,14 +149,14 @@ jobs:
           VERIFY_POSTMARK_ID: ${{ vars.VERIFY_POSTMARK_ID }}
           VERIFY_SENDER: ${{ vars.VERIFY_SENDER }}
       - uses: actions/upload-artifact@v4
-        if: always() && !inputs.recovery_only
+        if: always() && !inputs.recovery_only && !inputs.preflight_only
         with:
           name: provider-sandbox
           path: sandbox.json
           retention-days: 7
 
       - name: Report unconfigured callback rehearsal
-        if: ${{ !inputs.recovery_only && vars.VERIFY_CALLBACK_URL == '' }}
+        if: ${{ !inputs.recovery_only && !inputs.preflight_only && vars.VERIFY_CALLBACK_URL == '' }}
         run: echo 'Postmark callback rehearsal skipped. Configure VERIFY_CALLBACK_URL in provider-sandbox.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v6
         if: vars.VERIFY_CALLBACK_URL != ''
@@ -124,6 +174,7 @@ jobs:
         run: sh verification/recovery.sh roomkit
         env:
           VERIFY_MODE: sandbox-recovery
+          VERIFY_PREFLIGHT_ONLY: ${{ inputs.preflight_only && 'true' || 'false' }}
           VERIFY_CALLBACK_URL: ${{ vars.VERIFY_CALLBACK_URL }}
           VERIFY_CALLBACK_KEY: ${{ secrets.VERIFY_CALLBACK_KEY }}
           VERIFY_POSTMARK_TOKEN: ${{ secrets.VERIFY_POSTMARK_TOKEN }}

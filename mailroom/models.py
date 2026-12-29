@@ -58,6 +58,11 @@ class Attempt(models.Model):
     finished = models.DateTimeField(null=True)
     outcome = models.CharField(max_length=16, default="sending")
     resolution = models.CharField(max_length=128, blank=True)
+    justification = models.CharField(max_length=128, blank=True, default="")
+    restore_batch = models.ForeignKey(
+        "RestoreBatch", null=True, on_delete=models.PROTECT
+    )
+    decision_batch = models.UUIDField(null=True, blank=True)
     resolved_by = models.CharField(max_length=128, blank=True)
     resolved_at = models.DateTimeField(null=True)
     diagnostic = models.CharField(max_length=48, blank=True)
@@ -126,3 +131,12 @@ class Feedback(models.Model):
 
     class Meta:
         unique_together = (("tenant", "account", "event_id"),)
+
+
+class RestoreBatch(models.Model):
+    """Administrative holds placed on a restored snapshot before resuming work."""
+
+    tenant = models.CharField(max_length=128)
+    actor = models.CharField(max_length=128)
+    reference = models.CharField(max_length=128)
+    created = models.DateTimeField(auto_now_add=True)

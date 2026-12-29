@@ -24,7 +24,13 @@ class LiveRecovery(InspectionProcess):
                 override_settings(SECRET_KEY=secrets.token_hex(32)),
             ):
                 experiment = Recovery(os.environ, session)
-                experiment.run(self)
+                mode = os.getenv("VERIFY_PREFLIGHT_ONLY", "false")
+                if mode == "true":
+                    experiment.check_relay()
+                elif mode == "false":
+                    experiment.run(self)
+                else:
+                    raise ValueError("Unexpected preflight flag")
         except Exception:  # noqa: BLE001 - keep provider exceptions out of CI logs
             if experiment:
                 report = {**experiment.report, "failed_stage": experiment.stage}

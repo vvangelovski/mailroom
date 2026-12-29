@@ -17,6 +17,8 @@ from django.core.validators import validate_email
 
 from mailroom.adapters import HubSpot
 
+from .reads import bounded_read
+
 CONNECT = http.client.HTTPSConnection
 SEND = requests.Session.send
 HOOK_SECRET = "synthetic-benchmark-only"
@@ -39,8 +41,9 @@ class PropertyCheckError(Exception):
 class Sandbox:
     """Credentials never enter the report. Limit applies across the entire run."""
 
-    def __init__(self):
+    def __init__(self, *, timeouts=None):
         self.remaining = 48
+        self.timeouts = [] if timeouts is None else timeouts
         self.current_run = None
         self.writes = set()
         self.token = os.environ["VERIFY_HUBSPOT_TOKEN"]
@@ -103,7 +106,28 @@ class Sandbox:
         self.remaining -= 1
 
     def get(self, url, headers, *, evidence=None):
-        self.spend()
+        if evidence is not None:
+            operation = "postmark_details"
+        elif "/objects/contacts/" in url:
+            operation = "hubspot_contact"
+        elif "/properties/contacts/" in url:
+            operation = "hubspot_property"
+        elif headers is self.post:
+            operation = "postmark_server"
+        else:
+            operation = "hubspot_account"
+        return self.read(operation, lambda: self._get(url, headers, evidence))
+
+    def read(self, operation, call):
+        def charged():
+            self.spend()
+            return call()
+
+        return bounded_read(
+            operation, charged, self.timeouts, remaining=lambda: self.remaining
+        )
+
+    def _get(self, url, headers, evidence):
         with requests.Session() as session:
             session.trust_env = False
             req = requests.Request("GET", url, headers=headers).prepare()
@@ -238,29 +262,34 @@ class World:
             if status:
                 return Response(status, b"")
         if self.sandbox:
-            if action == "upsert":
-                self.sandbox.reserve_write("crm")
-            else:
-                self.sandbox.spend()
-            conn = CONNECT("api.hubapi.com", timeout=6)
-            try:
-                conn.request("POST", transport.path, transport.body, transport.headers)
-                resp = conn.getresponse()
-                self.responses.append(
-                    {"operation": "hubspot_" + action, "status": resp.status}
-                )
-                data = resp.read(1048577)
-                if action == "upsert" and 200 <= resp.status < 300:
-                    result = json.loads(data)
-                    if (
-                        result.get("status") == "COMPLETE"
-                        and result.get("results")
-                        and not result.get("errors")
-                    ):
-                        self.applied("crm", result["results"][0]["id"])
-                return Response(resp.status, data)
-            finally:
-                conn.close()
+
+            def request():
+                conn = CONNECT("api.hubapi.com", timeout=6)
+                try:
+                    conn.request(
+                        "POST", transport.path, transport.body, transport.headers
+                    )
+                    resp = conn.getresponse()
+                    self.responses.append(
+                        {"operation": "hubspot_" + action, "status": resp.status}
+                    )
+                    data = resp.read(1048577)
+                    if action == "upsert" and 200 <= resp.status < 300:
+                        result = json.loads(data)
+                        if (
+                            result.get("status") == "COMPLETE"
+                            and result.get("results")
+                            and not result.get("errors")
+                        ):
+                            self.applied("crm", result["results"][0]["id"])
+                    return Response(resp.status, data)
+                finally:
+                    conn.close()
+
+            if action == "read":
+                return self.sandbox.read("hubspot_read", request)
+            self.sandbox.reserve_write("crm")
+            return request()
         if action == "upsert":
             self.contacts[key] = {"mr_external_id": key, **item["properties"]}
             if self.fault == "superseded":

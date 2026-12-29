@@ -12,9 +12,10 @@ class Command(BaseCommand):
         p.add_argument("--tenant", required=True)
         p.add_argument("--apply", action="store_true")
         p.add_argument("--actor")
+        p.add_argument("--justification")
         p.add_argument("--file")
         p.add_argument("--days", type=int)
-        p.add_argument("--age", type=int, default=3600)
+        p.add_argument("--age", type=int, default=None)
         p.add_argument("--alert", action="store_true")
         p.add_argument("--limit", type=int, default=100)
         p.add_argument("--max-wait", type=int, default=0)
@@ -25,8 +26,8 @@ class Command(BaseCommand):
             if action == "stats":
                 report = metrics(tenant, opts["age"])
                 self.stdout.write(json.dumps(report))
-                if opts["alert"] and report["overdue"]:
-                    raise CommandError("Overdue unknown attempts")
+                if opts["alert"] and report["alerting_accounts"]:
+                    raise CommandError("Delivery incident threshold reached")
                 return
             if action == "observe":
                 for row in observe(
@@ -39,6 +40,10 @@ class Command(BaseCommand):
                     self.stdout.write(json.dumps(dict(row, apply=apply)))
                 return
             if action == "resolve":
+                if apply and not opts["justification"]:
+                    raise CommandError(
+                        "Supply --justification to record a manual decision"
+                    )
                 if not opts["file"] or not opts["actor"]:
                     raise CommandError("Supply --file and --actor")
                 with open(opts["file"], "rb") as stream:
@@ -46,7 +51,11 @@ class Command(BaseCommand):
                 if len(data) > 1048576:
                     raise CommandError("Evidence exceeds 1 MiB")
                 count = decisions(
-                    tenant, json.loads(data), actor=opts["actor"], apply=apply
+                    tenant,
+                    json.loads(data),
+                    actor=opts["actor"],
+                    apply=apply,
+                    justification=opts["justification"],
                 )
             else:
                 if not opts["days"]:

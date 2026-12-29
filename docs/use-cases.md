@@ -115,9 +115,11 @@ The team must find out whether a crew is already on the way.
    a ticket using `reconcile`. Record rejection only after the old worker
    has stopped and the receiver confirms it did not act. This may schedule
    a retry. If neither outcome is proven, keep the hold.
-5. **Handle an outage in bulk.** Preview a tenant-specific
+5. **Handle an outage in bulk.** When the contractor confirms a group of
+   jobs with one ticket, [review them together in Backroom](backroom.md#review-a-batch).
+   For mixed results, preview a tenant-specific
    [decision file](operations.md#resolve-uncertain-outcomes) of up to 1,000
-   verified attempts. Applying the file is atomic. A stale decision aborts
+   verified attempts. Supply `--justification` when applying the file. Applying the file is atomic. A stale decision aborts
    the batch, so refresh evidence before resubmitting.
 6. **Limit retention.** After the support window, preview `mailroom_ops redact`
    for accepted and failed deliveries. Redaction preserves evidence, targets,

@@ -23,6 +23,11 @@ def main():
         MAILROOM_POSTMARK={"lab": SOURCE},
     )
     django.setup()
+    if "boundary" in config:
+        from .resilience import crash
+
+        crash(config["boundary"])
+        raise RuntimeError("Worker did not reach crash point")
     from .providers import World
     from .scenarios import configure
 

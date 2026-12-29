@@ -7,7 +7,7 @@ A Notification is a Route with a channel and topic. The application identifies t
 ## Recipient choices
 
 ```python
-from mailroom.planner import Notification, enqueue
+from mailroom.api import Notification, enqueue
 from mailroom.preferences import set_preference, set_suppression
 
 recipient = dict(tenant="workshop-1", target="member:9", channel="email")

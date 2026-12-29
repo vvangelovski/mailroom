@@ -23,15 +23,53 @@ The [maintenance lab](verification/README.md#milestone-22-worker-interruption)
 now kills and restarts a worker with a simulated Postmark receiver. The
 inspection recovers from authenticated feedback before or after lease expiry.
 Without evidence it remains held. The live sandbox run above retained IDs.
-Public callback validation remains open.
+The separate M23 rehearsal below covers loss of the ID.
 
 ## Milestone 23 · Live callback rehearsal
 
 The [rehearsal](verification/RECOVERY.md) connects the maintenance worker
 loss test to an authenticated relay and an independent Postmark record count.
-Offline cases cover missing, mismatched and duplicate evidence. Keep the live
-gate open until a main run produces a passing postmark-recovery artifact.
-The earlier sandbox run cannot establish this result.
+Offline cases cover missing, mismatched and duplicate evidence. [Run 52558785650](verification/RECOVERY.md#recorded-aws-run)
+passed on main with one provider match, one receipt and no operator action.
+The earlier four-inspection run retained the IDs and tests a different failure.
+
+## Milestone 24 · Operator recovery
+
+The [maintenance outage exercise](verification/README.md#provider-outage)
+tests the account cooldown, automatic confirmation, reviewed decisions and
+backlog recovery. The operator can use commands or the optional Backroom
+dashboard. The exercise scripts the availability of evidence. A pilot still
+needs a human rehearsal and a measurement of staff time.
+
+## Milestones 25–29 · Evidence for the pilot
+
+| Milestone | Delivered | Remaining validation |
+| --- | --- | --- |
+| 25 | [Process interruption and contention tests](verification/EVALUATION.md#worker-interruption-and-concurrency) | Verify row locks on PostgreSQL CI and rehearse process loss on the pilot infrastructure. |
+| 26 | [10k and 100k queue measurements](verification/EVALUATION.md#queue-size-and-cost) and opt-in tenant rotation | Measure real provider latency and concurrent tenant loads. |
+| 27 | [Archival, restore holds and upgrade checks](docs/lifecycle.md) | Rehearse a full backup restore with the pilot operator. |
+| 28 | [Provider contract suite](docs/conformance.md) with three fixture patterns | Validate a third-party implementation. |
+| 29 | [Four-strategy comparison](verification/EVALUATION.md) with and without receiver deduplication | Repeat with the intended broker and delivery policy. |
+
+## Milestone 30 · AWS callback relay
+
+The [CloudFormation stack](verification/aws/README.md) runs the shared relay
+protocol on Lambda with conditional DynamoDB writes. The maintenance lab
+exercises the embedded handler with simulated providers across all dispatchers.
+The deployed AWS relay passed one live sandbox rehearsal. Cloudflare remains
+an optional alternative tested locally. The [feasibility study](FEASIBILITY.md#where-to-improve-next)
+prioritizes read-timeout diagnosis, zero-send setup checks and evidence isolation
+before broader rollout.
+
+## Milestones 31 to 35 · Verification and operations
+
+| Milestone | Available in this checkout | Still to validate |
+| --- | --- | --- |
+| 31 | [Bounded verification reads](verification/README.md#diagnose-a-timeout), request budgets and redacted timeout reports | Review the next scheduled full provider run. |
+| 32 | [Zero-send setup check](verification/RECOVERY.md#check-configuration-without-sending) | Run against the deployed sandbox once the workflow reaches main. |
+| 33 | [Shared replay and isolation tests](verification/RECOVERY.md#check-evidence-isolation) across three local relays | Run the opt-in probe on an independent disposable deployment. |
+| 34 | [Two-workload comparison](verification/BENCHMARKS.md) and mixed tenant latency reports | Repeat with private Flowroom, PostgreSQL and a production broker. |
+| 35 | [Database snapshot drill](verification/BENCHMARKS.md#restore-drill) with replay protection | Run the PostgreSQL clone path and time a human-led rehearsal. |
 
 ## Before the first pilot
 

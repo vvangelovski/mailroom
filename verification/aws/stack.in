@@ -1,0 +1,89 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Mailroom Postmark sandbox callback relay (public HTTPS, application authentication)
+Parameters:
+  PostmarkPassword:
+    Type: String
+    Description: Independent random HTTP Basic password for the Postmark sandbox webhook
+    NoEcho: true
+    AllowedPattern: '[a-zA-Z0-9_-]{32,128}'
+  CallbackKey:
+    Type: String
+    Description: Independent random runner key for the GitHub VERIFY_CALLBACK_KEY secret
+    NoEcho: true
+    AllowedPattern: '[a-zA-Z0-9_-]{32,128}'
+Rules:
+  DifferentSecrets:
+    Assertions:
+      - Assert: !Not [!Equals [!Ref PostmarkPassword, !Ref CallbackKey]]
+        AssertDescription: Use different secrets.
+Resources:
+  Inbox:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: slot
+          AttributeType: S
+      KeySchema:
+        - AttributeName: slot
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: deadline
+        Enabled: true
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: SandboxInbox
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:UpdateItem, dynamodb:DeleteItem]
+                Resource: !GetAtt Inbox.Arn
+  Relay:
+    Type: AWS::Lambda::Function
+    Properties:
+      Role: !GetAtt Role.Arn
+      Runtime: python3.12
+      Handler: index.handler
+      Timeout: 10
+      Environment:
+        Variables:
+          TABLE: !Ref Inbox
+          POSTMARK_CALLBACK_PASSWORD: !Ref PostmarkPassword
+          VERIFY_CALLBACK_KEY: !Ref CallbackKey
+      Code:
+        ZipFile: |
+INLINE_SOURCE
+  Endpoint:
+    Type: AWS::Lambda::Url
+    Properties:
+      TargetFunctionArn: !GetAtt Relay.Arn
+      AuthType: NONE
+  PublicUrl:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Relay
+      Action: lambda:InvokeFunctionUrl
+      Principal: '*'
+      FunctionUrlAuthType: NONE
+  OnlyViaUrl:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Relay
+      Action: lambda:InvokeFunction
+      Principal: '*'
+      InvokedViaFunctionUrl: true
+Outputs:
+  VerifyCallbackUrl:
+    Value: !GetAtt Endpoint.FunctionUrl
+  PostmarkDeliveryUrl:
+    Value: !Join ['', [!GetAtt Endpoint.FunctionUrl, delivery]]

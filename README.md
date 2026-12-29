@@ -12,6 +12,15 @@ Track outbound side effects in Django, one destination at a time. If a CRM reque
 
 [Choose a feature by use case](docs/use-cases.md) · [Release roadmap](ROADMAP.md) · [Run the maintenance benchmark](verification/README.md)
 
+[Compare inspections and purchase approvals](verification/BENCHMARKS.md) · [Verify a provider](docs/conformance.md) · [Archive or restore a queue](docs/lifecycle.md)
+
+## Is Mailroom a fit?
+
+- **Trying it locally?** [Run a two-destination example](docs/getting-started.md) with SQLite and no credentials.
+- **Choosing between a queue and Mailroom?** [Read the feasibility study](FEASIBILITY.md). It compares missing and duplicate effects, holds and SQL cost.
+- **On call?** [Check the delivery state](docs/operations.md#what-should-i-do-with-this-delivery). [Investigate the attempt](docs/use-cases.md#investigate-a-missing-reply) before you resend.
+- **Testing a relay?** [Check setup without sending](verification/RECOVERY.md#check-configuration-without-sending), then [run just the recovery check](verification/RECOVERY.md#run-and-diagnose) with at most one sandbox submission.
+
 ## What happened when replies were lost?
 
 In the [29 December 2026 sandbox run](https://github.com/vvangelovski/mailroom/actions/runs/52504246479),
@@ -32,9 +41,21 @@ kills a worker before it learns the provider ID. A simulated authenticated
 recovers the inspection without resending. Missing evidence leaves it held.
 Operators can [bound read retries and measure recovery](docs/operations.md#bounded-observation-and-workload).
 
-The [live callback rehearsal](verification/RECOVERY.md) adds a Postmark
-check to weekly and manual sandbox runs once an HTTPS relay is configured.
+In a [separate live rehearsal](verification/RECOVERY.md#recorded-aws-run),
+the worker lost the reply before learning the message ID. A Postmark sandbox
+callback reached the AWS relay. Mailroom recovered with one submission,
+one receipt and no operator decision. This is a single successful observation.
+The [AWS Lambda and DynamoDB stack](verification/aws/README.md) provides a ready-to-upload relay.
 Check the separate recovery artifact for evidence of a completed run.
+
+## Recover from a provider outage
+
+[Set incident thresholds](docs/operations.md#incident-thresholds) and
+[review held deliveries in Backroom](docs/backroom.md#review-a-batch).
+The [maintenance outage benchmark](verification/README.md#provider-outage)
+queues 1,000 inspections, simulates lost replies and verifies recovery
+through operator commands. Upgrade to migration 0010. Existing scripts that
+apply manual decisions must now pass `--justification`.
 
 ## Resolve missing acknowledgements
 
@@ -51,7 +72,7 @@ holds the attempt for reconciliation.
 
 ## Schedule or cancel deliveries
 
-[Delivery windows and cancellation](docs/scheduling.md) apply to notifications and API calls. Workers honour start times and deadlines across retries. Stop older workers and migrate through 0008 before using these options.
+[Delivery windows and cancellation](docs/scheduling.md) apply to notifications and API calls. Workers honour start times and deadlines across retries. Stop older workers and migrate through 0010 before using these options.
 
 ## Reconcile email feedback
 
@@ -72,7 +93,7 @@ Use [Notification routes](docs/preferences.md) for recipient-facing messages. Th
 
 ## Inspect deliveries in Backroom
 
-[Optional operations dashboard](docs/backroom.md) · Filter by destination and state, inspect an attempt timeline and reconcile one uncertain result. From a checkout, try it with synthetic events and no provider credentials.
+[Optional operations dashboard](docs/backroom.md) · Inspect account alerts, review feedback and resolve one or more verified outcomes with an audit trail. From a checkout, try it with synthetic events and no provider credentials.
 
 ```sh
 python -m pip install . -r trial/backroom-requirements.txt
@@ -87,7 +108,7 @@ Run `python -m pip install .`, add `"mailroom"` to `INSTALLED_APPS` and run `pyt
 
 ```python
 from django.db import transaction
-from mailroom.planner import Notification, Route, enqueue
+from mailroom.api import Notification, Route, enqueue
 
 with transaction.atomic():
     # Save the reservation here.
@@ -104,6 +125,12 @@ with transaction.atomic():
         ],
     )
 ```
+
+On a fresh database, the CRM delivery is `ready` and the email is
+`suppressed` because the member has not opted in. The suppressed payload
+is cleared. To test the other path, [record consent](docs/preferences.md#recipient-choices)
+before planning a new event. Changing a preference does not reopen a
+suppressed delivery.
 
 A tenant, source and event ID identify one decision, even if it has no recipients. The planner stores a fingerprint of the JSON event and freezes the routes on first acceptance. Reusing that identity with different content raises ValueError. The route callable runs inside the transaction. Keep it local and free of external effects. Supply JSON objects with string keys, opaque target references and minimal payloads. Route payloads are stored in clear text. Keep credentials and personal details out.
 

@@ -1,9 +1,11 @@
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.test import Client, TransactionTestCase
 from django.urls import reverse
 
-from mailroom.models import Delivery
+from mailroom.models import Attempt, Delivery, Feedback
 from mailroom.planner import Route, enqueue
 from mailroom.worker import work
 
@@ -38,6 +40,7 @@ class Operations(TransactionTestCase):
             "token": str(self.job.attempt_set.get().token),
             "outcome": "yes",
             "evidence": "ticket-9",
+            "justification": "Checked receipt against the job record",
             "verified": "on",
         }
 
@@ -150,3 +153,129 @@ class Operations(TransactionTestCase):
         self.assertContains(detail, "No opt-in recorded")
         self.assertNotContains(detail, "Record verified outcome")
         self.assertEqual(self.client.post(url, self.data).status_code, 404)
+
+    def batch(self):
+        second = enqueue(
+            tenant="north",
+            source="test",
+            event_id="another",
+            event={},
+            routes=lambda: [Route("v1", "crm", "send", "opaque", {})],
+        ).deliveries.get()
+
+        def lost(job):
+            raise TimeoutError
+
+        work(lost)
+        tokens = [str(job.attempt_set.get().token) for job in (self.job, second)]
+        return reverse("ops:mailroom_batch"), {**self.data, "attempt": tokens}
+
+    def test_preview_and_apply(self):
+        url, data = self.batch()
+        with self.settings(MAILROOM_ALERTS={"north": {"holds": 2}}):
+            page = self.client.get(self.url, {"account": "crm", "state": "unknown"})
+            self.assertContains(page, "Review required")
+            self.assertContains(page, "Preview decisions")
+        preview = self.client.post(url, data)
+        self.assertContains(preview, "Apply 2 verified decisions")
+        self.assertNotContains(preview, "private-target")
+        attempts = Attempt.objects.filter(token__in=data["attempt"])
+        self.assertEqual(attempts.filter(outcome="unknown").count(), 2)
+        proof = preview.context_data["preview"]
+        self.assertEqual(
+            self.client.post(url, {"preview": proof + "a"}).status_code, 409
+        )
+        self.assertEqual(
+            self.client.post(url, {"preview": proof, "outcome": "no"}).status_code, 302
+        )
+        self.assertEqual(
+            attempts.filter(
+                outcome="confirmed",
+                justification=data["justification"],
+                resolved_by=str(self.operator.pk),
+            ).count(),
+            2,
+        )
+        self.assertEqual(len(set(attempts.values_list("decision_batch", flat=True))), 1)
+        self.assertFalse(attempts.filter(decision_batch=None).exists())
+        self.assertEqual(self.client.post(url, {"preview": proof}).status_code, 409)
+        self.assertContains(self.client.get(self.detail), data["justification"])
+
+    def test_batch_is_atomic(self):
+        url, data = self.batch()
+        proof = self.client.post(url, data).context_data["preview"]
+        # Invalidate the last token in lock order, after the first would be applied.
+        token = max(data["attempt"])
+        from mailroom.worker import reconcile
+
+        reconcile(
+            tenant="north",
+            token=token,
+            accepted=True,
+            actor="other",
+            reference="receipt",
+        )
+        self.assertEqual(self.client.post(url, {"preview": proof}).status_code, 409)
+        self.assertEqual(
+            Attempt.objects.get(token=min(data["attempt"])).outcome, "unknown"
+        )
+
+    def test_batch_access(self):
+        url, data = self.batch()
+        self.assertEqual(
+            self.client.post(
+                self.detail, {**self.data, "justification": "  "}
+            ).status_code,
+            422,
+        )
+        for tokens in [
+            [],
+            data["attempt"] * 2,
+            [str(self.foreign.attempt_set.get().token)],
+            ["bad"],
+        ]:
+            self.assertEqual(
+                self.client.post(url, {**data, "attempt": tokens}).status_code, 409
+            )
+        with patch("django.core.signing.time.time", return_value=100):
+            proof = self.client.post(url, data).context_data["preview"]
+        self.assertEqual(self.client.post(url, {"preview": proof}).status_code, 409)
+        proof = self.client.post(url, data).context_data["preview"]
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.operator)
+        self.assertEqual(client.post(url, {"preview": proof}).status_code, 403)
+        self.login("viewer")
+        self.assertEqual(self.client.post(url, {"preview": proof}).status_code, 403)
+        self.assertNotContains(
+            self.client.get(self.url, {"state": "unknown", "account": "crm"}),
+            "Preview decisions",
+        )
+
+    def test_receipt_history(self):
+        Feedback.objects.create(
+            tenant="north",
+            account="crm",
+            attempt=self.job.attempt_set.get(),
+            event_id="private-provider-id",
+            kind="delivered",
+        )
+        page = self.client.get(self.detail)
+        self.assertContains(page, "delivered")
+        self.assertNotContains(page, "private-provider-id")
+
+    def test_reject_batch_only_retries_selected(self):
+        url, data = self.batch()
+        preview = self.client.post(url, {**data, "outcome": "no"})
+        self.assertContains(preview, "verified rejection")
+        confirmed = self.client.post(url, {"preview": preview.context_data["preview"]})
+        self.assertEqual(confirmed.status_code, 302)
+        sent = []
+        work(lambda job: sent.append(job.pk))
+        self.assertCountEqual(
+            sent,
+            Attempt.objects.filter(token__in=data["attempt"]).values_list(
+                "delivery_id", flat=True
+            ),
+        )
+        self.foreign.refresh_from_db()
+        self.assertEqual(self.foreign.state, "unknown")

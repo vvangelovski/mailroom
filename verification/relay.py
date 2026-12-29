@@ -62,6 +62,10 @@ class Inbox:
             }
         else:
             token = str(UUID(env["HTTP_X_ATTEMPT"]))
+        return self.exchange(method, token, event if callback else None)
+
+    def exchange(self, method, token, event):
+        callback = method == "POST"
         with self.lock:
             if monotonic() >= self.deadline:
                 self.clear()

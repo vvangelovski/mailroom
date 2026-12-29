@@ -1,8 +1,10 @@
 """Single worker on SQLite. Concurrent workers require PostgreSQL."""
 
+from collections import deque
 from datetime import timedelta
 from uuid import uuid4
 
+from django.conf import settings
 from django.db import connection, transaction
 from django.utils import timezone
 
@@ -14,9 +16,11 @@ from .preferences import check, validate
 
 
 @transaction.atomic
-def _claim(registered=False):
+def _claim(registered=False, *, tenant=None):
     now = timezone.now()
-    candidates = Delivery.objects.filter(state__in=["ready", "retry"])
+    candidates = Delivery.objects.all()
+    if tenant is not None:
+        candidates = candidates.filter(plan__tenant=tenant)
     eligible = Q(due__lte=now) & (Q(not_before=None) | Q(not_before__lte=now))
     if registered:
         busy = Window.objects.filter(
@@ -24,13 +28,24 @@ def _claim(registered=False):
         ).filter(Q(owner__isnull=False) | Q(available__gt=now))
         eligible &= ~Exists(busy)
     candidates = candidates.filter(eligible | Q(expires_at__lte=now))
-    job = (
-        candidates.order_by("due", "pk")
-        .select_for_update(
-            skip_locked=connection.features.has_select_for_update_skip_locked
+    candidates = candidates.order_by("due", "pk")
+    if connection.vendor == "sqlite":
+        # SQLite can use the (state, due, rowid) index directly for each
+        # equality scan. IN plus ORDER BY otherwise sorts the entire backlog.
+        first = [candidates.filter(state=state).first() for state in ("ready", "retry")]
+        job = min(
+            (row for row in first if row),
+            key=lambda row: (row.due, row.pk),
+            default=None,
         )
-        .first()
-    )
+    else:
+        job = (
+            candidates.filter(state__in=["ready", "retry"])
+            .select_for_update(
+                skip_locked=connection.features.has_select_for_update_skip_locked
+            )
+            .first()
+        )
     if job is None:
         return None
     if overdue(job, timezone.now()):
@@ -125,16 +140,44 @@ def expire():
     )
 
 
-def work(send=dispatch, limit=100, *, stopped=None):
+def work(send=dispatch, limit=100, *, stopped=None, fair=False):
     if connection.in_atomic_block or not connection.get_autocommit():
         raise RuntimeError("Run workers outside transactions")
     if limit < 1:
         raise ValueError("Expected positive limit")
+    if getattr(settings, "MAILROOM_PAUSED", False) is not False:
+        return {"paused": 1}
     counts = {"expired": expire()}
+    rotation = None
+    if fair:
+        rotation = deque(
+            Delivery.objects.filter(state__in=["ready", "retry"])
+            .values_list("plan__tenant", flat=True)
+            .order_by("plan__tenant")
+            .distinct()
+        )
+        # A limit of one must not always prefer the first tenant on restart.
+        previous = (
+            Attempt.objects.order_by("-pk")
+            .values_list("delivery__plan__tenant", flat=True)
+            .first()
+        )
+        if previous in rotation:
+            rotation.rotate(-rotation.index(previous) - 1)
     for _ in range(limit):
         if stopped and stopped():
             break
-        job = _claim(send is dispatch)
+        if rotation is None:
+            job = _claim(send is dispatch)
+        else:
+            while rotation:
+                tenant = rotation.popleft()
+                job = _claim(send is dispatch, tenant=tenant)
+                if job is not None:
+                    rotation.append(tenant)
+                    break
+            else:
+                break
         if job is None:
             break
         if job.state in ("suppressed", "expired"):
@@ -166,8 +209,19 @@ def work(send=dispatch, limit=100, *, stopped=None):
 
 
 @transaction.atomic
-def reconcile(*, tenant, token, accepted, reference, actor=None):
+def reconcile(
+    *,
+    tenant,
+    token,
+    accepted,
+    reference,
+    actor=None,
+    justification=None,
+    decision_batch=None,
+):
     validate(tenant, reference)
+    if justification is not None:
+        validate(justification)
     if actor is not None:
         validate(actor)
     if type(accepted) is not bool:
@@ -187,8 +241,19 @@ def reconcile(*, tenant, token, accepted, reference, actor=None):
         expire_pending(job)
     else:
         job.save(update_fields=["state"])
+    attempt.justification = justification or ""
+    attempt.decision_batch = decision_batch
     attempt.resolution = reference
     attempt.outcome = "confirmed" if accepted else "rejected"
     attempt.resolved_by = actor or ""
     attempt.resolved_at = timezone.now()
-    attempt.save(update_fields=["resolution", "outcome", "resolved_by", "resolved_at"])
+    attempt.save(
+        update_fields=[
+            "resolution",
+            "outcome",
+            "resolved_by",
+            "resolved_at",
+            "justification",
+            "decision_batch",
+        ]
+    )

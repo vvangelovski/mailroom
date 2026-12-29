@@ -17,7 +17,11 @@
 <ol>{% for attempt in timeline %}
 <li><strong>{{ attempt.outcome|capfirst }}</strong> · {{ attempt.started|date:"c" }}
 {% if attempt.finished %} → {{ attempt.finished|date:"c" }}{% endif %}
+{% if attempt.restore_batch %}<p>Restore hold · No submission recorded · {{ attempt.restore_batch.actor }} · {{ attempt.restore_batch.reference }}</p>{% endif %}
 {% if attempt.diagnostic %}<p>{{ attempt.diagnostic }}</p>{% endif %}
+{% for receipt in attempt.feedback.all %}<p>Feedback #{{ receipt.pk }} · {{ receipt.kind }} · {{ receipt.received|date:"c" }}</p>{% endfor %}
+{% if attempt.justification %}<p>Reason · {{ attempt.justification }}</p>{% endif %}
+{% if attempt.decision_batch %}<p>Batch {{ attempt.decision_batch }}</p>{% endif %}
 {% if attempt.resolution %}<p>Evidence {{ attempt.resolution }}{% if attempt.resolved_by %} · Operator {{ attempt.resolved_by }}{% endif %} · {{ attempt.resolved_at|date:"c" }}</p>{% endif %}</li>
 {% empty %}<li>No attempts yet.</li>{% endfor %}</ol>
 {% if job.state == "unknown" %}
