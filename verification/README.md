@@ -96,11 +96,11 @@ cases only. Save the failed stage and inspect evidence before repeating a run.
    VERIFY_POSTMARK_TOKEN as environment secrets. Set VERIFY_HUBSPOT_ID,
    VERIFY_POSTMARK_ID and VERIFY_SENDER as environment variables. Use numeric
    IDs, the Postmark server token and the sender email address.
-4. Every push to main, including a merged PR, runs the sandbox after
-   simulation passes. Sandbox jobs queue behind one another. Environment
-   approvals still apply. For a manual run on main, select the sandbox
-   input in Provider verification. Review sandbox.json. Pull requests run
-   simulation only. Scheduled verification is disabled.
+4. Live sandbox checks run Tuesdays at 06:17 UTC after simulation passes.
+   For an extra run, dispatch Provider verification on main with the sandbox
+   input selected. Pull requests, pushes (including merges to main) and
+   manual runs with the input unchecked run simulation only. Environment
+   approvals still apply. Review sandbox.json after each live run.
    For local execution use the same five values in the process
    environment and run the following command from a trusted checkout.
 
