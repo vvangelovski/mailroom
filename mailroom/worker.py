@@ -113,8 +113,10 @@ def work(send=dispatch, limit=100):
 
 
 @transaction.atomic
-def reconcile(*, tenant, token, accepted, reference):
+def reconcile(*, tenant, token, accepted, reference, actor=None):
     validate(tenant, reference)
+    if actor is not None:
+        validate(actor)
     if type(accepted) is not bool:
         raise ValueError("Expected a verified boolean decision")
     attempt = Attempt.objects.select_for_update().get(
@@ -131,4 +133,6 @@ def reconcile(*, tenant, token, accepted, reference):
     job.save(update_fields=["state"])
     attempt.resolution = reference
     attempt.outcome = "confirmed" if accepted else "rejected"
-    attempt.save(update_fields=["resolution", "outcome"])
+    attempt.resolved_by = actor or ""
+    attempt.resolved_at = timezone.now()
+    attempt.save(update_fields=["resolution", "outcome", "resolved_by", "resolved_at"])

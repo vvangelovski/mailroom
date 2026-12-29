@@ -13,3 +13,6 @@ readme = "README.md"
 
 [tool.setuptools.packages.find]
 include = ["mailroom*"]
+
+[tool.setuptools.package-data]
+mailroom = ["templates/mailroom/*.html", "static/mailroom/*.css"]

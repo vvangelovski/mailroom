@@ -1,0 +1,24 @@
+{% extends "backroom/base.html" %}
+{% load static %}
+{% block head %}{{ block.super }}<meta name="turbo-cache-control" content="no-cache"><link rel="stylesheet" href="{% static 'mailroom/operations.css' %}">{% endblock %}
+{% block content %}
+<section class="mr-ops">
+<a href="{% url 'admin:mailroom_operations' %}">← All deliveries</a>
+<p class="mr-label">{{ tenant }} · {{ job.account }} · {{ job.operation }}</p>
+<h1>Delivery #{{ job.pk }} · {{ job.state }}</h1>
+<p>Source {{ job.plan.source }} · Event {{ job.plan.event_id }} · Rule {{ job.rule }}</p>
+{% if job.state == 'retry' %}<p>Eligible again {{ job.due }}</p>{% endif %}
+<h2>Attempt history</h2>
+<ol>{% for attempt in timeline %}
+<li><strong>{{ attempt.outcome|capfirst }}</strong> · {{ attempt.started|date:"c" }}
+{% if attempt.finished %} → {{ attempt.finished|date:"c" }}{% endif %}
+{% if attempt.diagnostic %}<p>{{ attempt.diagnostic }}</p>{% endif %}
+{% if attempt.resolution %}<p>Evidence {{ attempt.resolution }}{% if attempt.resolved_by %} · Operator {{ attempt.resolved_by }}{% endif %} · {{ attempt.resolved_at|date:"c" }}</p>{% endif %}</li>
+{% empty %}<li>No attempts yet.</li>{% endfor %}</ol>
+{% if job.state == "unknown" %}
+<h2>Verify the remote result</h2>
+<p>If you cannot confirm the outcome, leave this delivery on hold. Recording a rejection can schedule another attempt for this delivery only.</p>
+{% if form %}<form method="post" data-turbo="false">{% csrf_token %}{{ form.as_p }}<button>Record verified outcome</button></form>{% endif %}
+{% endif %}
+</section>
+{% endblock %}

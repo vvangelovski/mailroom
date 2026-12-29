@@ -1,0 +1,34 @@
+{% extends "backroom/base.html" %}
+{% load static %}
+{% block head %}{{ block.super }}<meta name="turbo-cache-control" content="no-cache"><link rel="stylesheet" href="{% static 'mailroom/operations.css' %}">{% endblock %}
+{% block content %}
+<section class="mr-ops">
+<p class="mr-label">Mailroom · {{ tenant }}</p>
+<h1>Delivery operations</h1>
+<div class="mr-grid">
+{% for row in totals %}
+<article><header><strong>{{ row.account }}</strong><span>{{ row.condition }}</span></header>
+<p>{{ row.accepted }} of {{ row.total }} accepted · {{ row.retry }} retrying</p>
+<a href="?account={{ row.account|urlencode }}&amp;state=unknown">{{ row.unknown }} uncertain</a> ·
+<a href="?account={{ row.account|urlencode }}&amp;state=failed">{{ row.failed }} failed</a>
+</article>
+{% empty %}<p>No deliveries for this tenant.</p>{% endfor %}
+</div>
+<form method="get" class="mr-filters">
+<label>Destination <select name="account"><option value="">All destinations</option>{% for row in totals %}<option value="{{ row.account }}"{% if row.account == account %} selected{% endif %}>{{ row.account }}</option>{% endfor %}</select></label>
+<label>Status <select name="state"><option value="">All statuses</option>{% for value in states %}<option value="{{ value }}"{% if value == state %} selected{% endif %}>{{ value|capfirst }}</option>{% endfor %}</select></label>
+<button>Filter</button>
+</form>
+<div class="mr-scroll"><table>
+<thead><tr><th>Delivery</th><th>Destination</th><th>Operation</th><th>Status</th><th>Attempts</th><th>Planned</th></tr></thead>
+<tbody>{% for job in page %}<tr>
+<td><a href="{% url 'admin:mailroom_detail' job.pk %}">#{{ job.pk }}</a></td>
+<td>{{ job.account }}</td><td>{{ job.operation }}</td><td>{{ job.state }}</td><td>{{ job.attempts }}</td><td>{{ job.plan.created|date:"SHORT_DATETIME_FORMAT" }}</td>
+</tr>{% empty %}<tr><td colspan="6">No matching deliveries.</td></tr>{% endfor %}</tbody></table></div>
+{% if page.has_other_pages %}<nav>
+{% if page.has_previous %}<a href="?state={{ state }}&amp;account={{ account|urlencode }}&amp;page={{ page.previous_page_number }}">Previous</a>{% endif %}
+Page {{ page.number }} of {{ page.paginator.num_pages }}
+{% if page.has_next %}<a href="?state={{ state }}&amp;account={{ account|urlencode }}&amp;page={{ page.next_page_number }}">Next</a>{% endif %}
+</nav>{% endif %}
+</section>
+{% endblock %}

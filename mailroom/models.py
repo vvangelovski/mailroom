@@ -37,6 +37,8 @@ class Attempt(models.Model):
     finished = models.DateTimeField(null=True)
     outcome = models.CharField(max_length=16, default="sending")
     resolution = models.CharField(max_length=128, blank=True)
+    resolved_by = models.CharField(max_length=128, blank=True)
+    resolved_at = models.DateTimeField(null=True)
     diagnostic = models.CharField(max_length=48, blank=True)
 
 

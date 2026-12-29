@@ -28,6 +28,15 @@ jobs:
           PGHOST: localhost
           PGUSER: postgres
           PGPASSWORD: postgres
+      - name: Optional Backroom dashboard
+        run: |
+          python -m pip install -r trial/backroom-requirements.txt
+          python -m django test trial.dashboard_checks --settings=trial.dashboard_settings
+          MAILROOM_POSTGRES=1 python -m django test trial.dashboard_checks --settings=trial.dashboard_settings
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: postgres
   standalone:
     runs-on: ubuntu-latest
     steps:

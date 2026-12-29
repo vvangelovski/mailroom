@@ -1,6 +1,7 @@
 """Execute against the installed distribution outside the checkout."""
 
 from importlib.util import find_spec
+from importlib.resources import files
 
 import django
 from django.conf import settings
@@ -8,6 +9,12 @@ from django.core.management import call_command
 
 assert find_spec("ledgerroom") is None
 assert find_spec("backroom") is None
+for asset in (
+    "templates/mailroom/operations.html",
+    "templates/mailroom/detail.html",
+    "static/mailroom/operations.css",
+):
+    assert files("mailroom").joinpath(asset).is_file()
 settings.configure(
     INSTALLED_APPS=["mailroom"],
     SECRET_KEY="test",

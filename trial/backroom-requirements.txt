@@ -1,0 +1,1 @@
+django-backroom @ git+https://github.com/vvangelovski/django-backroom.git@e949427f2410770aaadf2203f8575b01ddb1a8b1

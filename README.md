@@ -4,7 +4,18 @@
 
 Plan outbound notifications and API calls in Django. If a CRM request times out after an email succeeds, Mailroom keeps the email acknowledged and holds the uncertain request for review.
 
-**Milestone 3 · Development prototype.** Install from a checkout with Python 3.12+ and Django 5.2 or 6.x. Ledgerroom and Backroom are optional. [Configure email, HubSpot, signed webhooks or debug delivery](docs/adapters.md).
+**Milestone 4 · Development prototype.** Install from a checkout with Python 3.12+ and Django 5.2 or 6.x. Ledgerroom and Backroom are optional. [Configure email, HubSpot, signed webhooks or debug delivery](docs/adapters.md).
+
+## Inspect deliveries in Backroom
+
+[Optional operations dashboard](docs/backroom.md) · Filter by destination and state, inspect an attempt timeline and reconcile one uncertain result. From a checkout, try it with synthetic events and no provider credentials.
+
+```sh
+python -m pip install . -r trial/backroom-requirements.txt
+python -m trial.dashboard_demo
+```
+
+Use the loopback link and temporary login printed by the demo. Stop with Ctrl+C to discard the database.
 
 ## Plan a delivery
 
@@ -49,7 +60,7 @@ Review unknown attempts by tenant. Check that the prior worker is stopped and ve
 
 In your application, define `receive = ledger_sender(resolve)` using `mailroom.planner.ledger_sender`. Your resolve function takes a Ledgerroom Event and returns routes. Set `LEDGERROOM_SEND` to the dotted path of receive on a dedicated sender. Acknowledgment means the plan committed. Run the Mailroom worker separately. This adapter assumes a single Ledgerroom source on the default database.
 
-SMTP replay is tested with Mailpit. HubSpot uses a local fault simulation. There is no operator UI or exactly-once provider guarantee.
+SMTP replay is tested with Mailpit. HubSpot uses a local fault simulation. Provider delivery can repeat after an uncertain result.
 
 ## Milestone 1 comparison
 
