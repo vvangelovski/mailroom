@@ -45,8 +45,13 @@ class Delivery(models.Model):
 
     class Meta:
         unique_together = (("plan", "rule", "account", "operation", "target"),)
-        indexes = [
+        indexes = [  # noqa: RUF012 - Django Meta declaration
             models.Index(fields=["state", "due"]),
+            models.Index(
+                fields=["due", "id"],
+                condition=models.Q(state__in=["ready", "retry"]),
+                name="mr_pending_due_id",
+            ),
             models.Index(fields=["state", "expires_at"]),
         ]
 
@@ -116,7 +121,7 @@ class InboxEntry(models.Model):
     archived_at = models.DateTimeField(null=True)
 
     class Meta:
-        indexes = [models.Index(fields=["tenant", "target", "archived_at", "-id"])]
+        indexes = [models.Index(fields=["tenant", "target", "archived_at", "-id"])]  # noqa: RUF012
 
 
 class Feedback(models.Model):

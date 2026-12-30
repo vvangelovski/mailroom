@@ -18,20 +18,22 @@ from .telemetry import emit
 
 
 @transaction.atomic
-def _claim(registered=False, *, tenant=None):
+def _claim(registered=False, *, tenant=None, delivery_id=None):
     now = timezone.now()
     candidates = Delivery.objects.all()
     if tenant is not None:
         candidates = candidates.filter(plan__tenant=tenant)
+    if delivery_id is not None:
+        candidates = candidates.filter(pk=delivery_id)
     eligible = Q(due__lte=now) & (Q(not_before=None) | Q(not_before__lte=now))
-    if registered:
+    if registered and delivery_id is None:
         busy = Window.objects.filter(
             tenant=OuterRef("plan__tenant"), account=OuterRef("account")
         ).filter(Q(owner__isnull=False) | Q(available__gt=now))
         eligible &= ~Exists(busy)
     candidates = candidates.filter(eligible | Q(expires_at__lte=now))
     candidates = candidates.select_related("plan").order_by("due", "pk")
-    if connection.vendor == "sqlite":
+    if connection.vendor == "sqlite" and delivery_id is None:
         # SQLite can use the (state, due, rowid) index directly for each
         # equality scan. IN plus ORDER BY otherwise sorts the entire backlog.
         first = [candidates.filter(state=state).first() for state in ("ready", "retry")]
@@ -166,14 +168,25 @@ def expire():
     )
 
 
-def work(send=dispatch, limit=100, *, stopped=None, fair=False):
+def work(
+    send=dispatch, limit=100, *, stopped=None, fair=False, delivery_id=None, tenant=None
+):
     if connection.in_atomic_block or not connection.get_autocommit():
         raise RuntimeError("Run workers outside transactions")
     if limit < 1:
         raise ValueError("Expected positive limit")
+    targeted = delivery_id is not None
+    if targeted:
+        validate(tenant)
+        if type(delivery_id) is not int or delivery_id < 1 or fair:
+            raise ValueError("Expected one positive delivery ID without fair rotation")
+        limit = 1
+    elif tenant is not None:
+        raise ValueError("A targeted wake-up requires a delivery ID")
     if getattr(settings, "MAILROOM_PAUSED", False) is not False:
         return {"paused": 1}
-    counts = {"expired": expire()}
+    # A targeted wake-up never sweeps unrelated leases. Keep a regular worker running.
+    counts = {"expired": 0 if targeted else expire()}
     rotation = None
     if fair:
         rotation = deque(
@@ -193,7 +206,9 @@ def work(send=dispatch, limit=100, *, stopped=None, fair=False):
     for _ in range(limit):
         if stopped and stopped():
             break
-        if rotation is None:
+        if targeted:
+            job = _claim(send is dispatch, tenant=tenant, delivery_id=delivery_id)
+        elif rotation is None:
             job = _claim(send is dispatch)
         else:
             while rotation:

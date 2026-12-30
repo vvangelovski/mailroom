@@ -12,7 +12,7 @@ from django.core.management import call_command
 from mailroom.contrib.aws import SES, SQS, EventBridge, client, poll_ses
 
 
-def readback(sqs, url, run, bus=False):
+def readback(sqs, url, run, identity, bus=False):
     for _ in range(6):
         rows = sqs.receive_message(
             QueueUrl=url, WaitTimeSeconds=5, MaxNumberOfMessages=1
@@ -21,7 +21,7 @@ def readback(sqs, url, run, bus=False):
             (row,) = rows
             body = json.loads(row["Body"])
             detail = body["detail"] if bus else body
-            if detail["payload"]["probe"] != run:
+            if detail["payload"]["probe"] != run or detail["id"] != identity:
                 raise RuntimeError("Foreign message, use an empty dedicated stack")
             sqs.delete_message(QueueUrl=url, ReceiptHandle=row["ReceiptHandle"])
             return
@@ -94,13 +94,22 @@ def probe(region, account, stack, sender):
             default_enabled=True,
         )
     )
-    enqueue(
+    plan = enqueue(
         tenant="probe", source="live", event_id=run, event={}, routes=lambda: routes
     )
     if work(limit=4).get("accepted") != 4:
         raise RuntimeError("Incomplete submission, investigate before another run")
+    from mailroom.destinations import key
+
+    keys = {job.account: key(job) for job in plan.deliveries.all()}
     for name in ("Standard", "Fifo", "Sink"):
-        readback(sqs, outputs[name], run, name == "Sink")
+        readback(
+            sqs,
+            outputs[name],
+            run,
+            keys["Bus" if name == "Sink" else name],
+            name == "Sink",
+        )
     for _ in range(12):
         if poll_ses(
             sqs=sqs,

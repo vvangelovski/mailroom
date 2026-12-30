@@ -162,3 +162,29 @@ When finished, remove only the disposable stack and wait for deletion.
 aws cloudformation delete-stack --region us-east-1 --stack-name mr-probe
 aws cloudformation wait stack-delete-complete --region us-east-1 --stack-name mr-probe
 ```
+
+## Manual GitHub Actions run
+
+The [manual probe workflow](../.github/workflows/aws-probe.yml) has no
+schedule and runs only on main with the confirmation box selected. It
+uses the same disposable stack and sender described above. Create a GitHub
+environment named `aws-probe` restricted to main. Configure these values
+in that environment, separate from the Postmark sandbox.
+
+| Type | Name | Value |
+| --- | --- | --- |
+| Variable | PROBE_REGION | Region containing the stack and verified sender |
+| Variable | PROBE_ACCOUNT | Twelve-digit AWS account ID |
+| Variable | PROBE_STACK | Fresh probe stack name |
+| Variable | PROBE_ROLE_ARN | Role restricted to the probe resources |
+| Secret | PROBE_SENDER | Verified sender address |
+
+Use GitHub OIDC with audience `sts.amazonaws.com` and subject
+`repo:vvangelovski/mailroom:environment:aws-probe` for this repository.
+Review the role and environment protections before running. No long-lived
+access key is needed. Select **Manual AWS provider probe** in Actions.
+A successful run publishes the aggregate probe.json artifact. A skipped
+job, a green simulation or a previous Postmark receipt cannot count as a
+live pass. Check that three readbacks and one SES delivery were recorded.
+The command checks the run marker and the delivery key before deleting a
+machine message. Delete the disposable stack after reviewing the result.

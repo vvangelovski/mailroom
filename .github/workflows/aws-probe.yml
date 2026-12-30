@@ -1,0 +1,50 @@
+name: Manual AWS provider probe
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Send three synthetic machine requests and one SES simulator email
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: mailroom-aws-probe
+  cancel-in-progress: false
+jobs:
+  probe:
+    if: github.ref == 'refs/heads/main' && inputs.confirm
+    environment: aws-probe
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      REGION: ${{ vars.PROBE_REGION }}
+      ACCOUNT: ${{ vars.PROBE_ACCOUNT }}
+      STACK: ${{ vars.PROBE_STACK }}
+      SENDER: ${{ secrets.PROBE_SENDER }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install '.[aws]'
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.PROBE_ROLE_ARN }}
+          aws-region: ${{ vars.PROBE_REGION }}
+          allowed-account-ids: ${{ vars.PROBE_ACCOUNT }}
+      - name: Check ownership and require all four provider receipts
+        run: |
+          set -eu
+          python -m verification.aws_probe --region "${REGION:?}" --account "${ACCOUNT:?}" \
+            --stack "${STACK:?}" --sender "${SENDER:?}" --confirm-live > probe.json
+          cat probe.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aws-probe
+          path: probe.json
+          if-no-files-found: error

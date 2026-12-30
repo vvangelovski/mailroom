@@ -152,3 +152,35 @@ pg_restore into a fresh randomly named database, then drops only that clone.
 The account needs database creation permission. The CI artifact
 `delivery-evaluation` contains the comparison, contention, crash, scale and
 restore reports. No live provider credentials are needed.
+
+## M46 to M50 follow-up
+
+30 December 2026, SQLite, schema 0011. [Three-run scorecard](scorecard-m50-sqlite.json).
+Use the same reproduction commands above. The earlier tables retain their
+M45 measurements. The 112 comparison cells per run retained their outcome
+counts and the same seven-case SQL totals for both workloads.
+
+| Registered worker on a warm account | Statements per call | p50 ms | p95 ms | p99 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Scan with limit one | 11 | 3.125 | 7.466 | 9.129 |
+| Wake one tenant and ID | 9 | 2.147 | 4.640 | 5.791 |
+
+Each run interleaves 100 calls per mode in alternating pairs with one due
+job and no provider delay. Values are medians of three per-run percentiles.
+Timing excludes planning, ID discovery and network time. The targeted path
+skips the global expiry sweep. Its 31% p50 improvement falls short of the
+35% goal and does not imply a comparable end-to-end improvement.
+
+The [sustained test](throughput.py) used eight tenant accounts and four
+successive waves of 500 jobs. Median throughput across 12 waves was 307.87/s.
+Every run checked 2,000 distinct effects, accepted attempts and released
+windows. SQLite used one worker. The PostgreSQL CI variant uses four
+synchronized workers and records per-worker counts. Collect its reports
+before making concurrency claims.
+
+The [operator rehearsal](../docs/pilot.md#rehearse-an-outage) took a median
+8.18 ms for scripted review, including preview and application. It logged
+two decisions per 1,000 deliveries and intentionally retained one hold.
+This reflects the chosen fault mix. Human staffing needs remain unmeasured.
+The delivery-evaluation artifact includes wakeup, sustained and rehearsal
+JSON reports for each database.

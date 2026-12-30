@@ -123,6 +123,51 @@ def summarize(folders, database, procurement):
             }
         if output["scale"]["deliveries"] != output["batch"]["deliveries"]:
             raise ValueError("Compare equal drain sizes")
+    if any((folder / f"wakeup-{database}.json").exists() for folder in folders):
+        wakeups = [load(folder, f"wakeup-{database}") for folder in folders]
+        sustained = [load(folder, f"sustained-{database}") for folder in folders]
+        drills = [load(folder, f"rehearsal-{database}") for folder in folders]
+        for wake, drain, drill in zip(wakeups, sustained, drills, strict=True):
+            if any(record["database"] != database for record in (wake, drain, drill)):
+                raise ValueError("Mismatched database")
+            if wake["scan"]["count"] != 100 or wake["targeted"]["count"] != 100:
+                raise ValueError("Incomplete wake-up benchmark")
+            if (
+                drain["workers"] != (4 if database == "postgresql" else 1)
+                or len(drain["rounds"]) != 4
+                or drain["effects"] != 2000
+                or any(
+                    len(r["per_worker"]) != drain["workers"]
+                    or sum(r["per_worker"]) != 500
+                    for r in drain["rounds"]
+                )
+            ):
+                raise ValueError("Incomplete drain")
+            if (
+                drill["ready_for_review"]
+                or drill["intended"] != 1000
+                or drill["holds"] != 1
+                or drill["unverified"] != 1
+                or drill["decisions"] != 2
+                or drill["duplicates"]
+                or drill["false_acceptances"]
+                or "simulation" not in drill["blockers"]
+            ):
+                raise ValueError("Unsafe rehearsal result")
+        output["wakeup"] = {
+            mode: {
+                key: median(r[mode][key] for r in wakeups)
+                for key in ("count", "queries", "p50_ms", "p95_ms", "p99_ms")
+            }
+            for mode in ("scan", "targeted")
+        }
+        output["sustained"] = {
+            "workers": sustained[0]["workers"],
+            "median_per_second": round(
+                median(row["per_second"] for r in sustained for row in r["rounds"]), 2
+            ),
+        }
+        output["rehearsal"] = drills
     output["restore"] = [load(folder, f"restore-{database}") for folder in folders]
     return output
 
