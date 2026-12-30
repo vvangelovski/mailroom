@@ -184,3 +184,13 @@ class Spend(models.Model):
 
     class Meta:
         unique_together = (("tenant", "account", "day"),)
+
+
+class PendingEvent(models.Model):
+    receipt = models.OneToOneField(InboundReceipt, on_delete=models.PROTECT)
+    payload = models.JSONField(null=True)
+    completed = models.DateTimeField(null=True)
+    plan = models.OneToOneField(Plan, null=True, on_delete=models.PROTECT)
+
+    class Meta:
+        indexes = [models.Index(fields=["completed", "id"])]  # noqa: RUF012
