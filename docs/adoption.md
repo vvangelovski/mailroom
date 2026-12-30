@@ -219,9 +219,9 @@ assert mail.outbox[0].body == "Confirmed"
 ```
 
 The return count is queued, unsuppressed messages. The backend accepts one
-plain-text recipient per message, the configured sender and no CC, BCC,
-reply-to, attachments, alternatives or extra headers. It records the address
-as target and stores subject and body in the database. Treat backups as
+recipient per message, the configured sender, plain text and optionally one
+HTML alternative. CC, BCC, reply-to, attachments and extra headers are rejected. It records the address
+as target and stores subject, body and optional HTML in the database. Treat backups as
 personal data. Use the opt-in default unless your application has a basis
 for enabling that topic. Each send generates a new event ID. For replay-safe
 business commands prefer explicit event identities. A transaction rollback

@@ -163,3 +163,24 @@ class Quarantine(models.Model):
     actor = models.CharField(max_length=128)
     reference = models.CharField(max_length=128)
     created = models.DateTimeField(auto_now_add=True)
+
+
+class InboundReceipt(models.Model):
+    tenant = models.CharField(max_length=128)
+    source = models.CharField(max_length=128)
+    identity = models.CharField(max_length=128)
+    digest = models.CharField(max_length=64)
+    received = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = (("tenant", "source", "identity"),)
+
+
+class Spend(models.Model):
+    tenant = models.CharField(max_length=128)
+    account = models.CharField(max_length=128)
+    day = models.DateField()
+    units = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        unique_together = (("tenant", "account", "day"),)

@@ -2,7 +2,7 @@ from django.conf import settings
 from django.core.checks import Error, register
 from django.utils.module_loading import import_string
 
-from .destinations import Policy
+from .destinations import Policy, Rejected
 from .preferences import validate
 
 
@@ -35,12 +35,23 @@ def configuration(app_configs=None, **kwargs):
         try:
             validate(*(config[k] for k in ("tenant", "account", "sender", "topic")))
             target = destinations[config["tenant"], config["account"]]
-            if target.get("options", {}).get("backend") in (
+            from .controls import Controlled
+            from .email import Resend
+
+            transport = target["adapter"]
+            if isinstance(transport, str):
+                transport = import_string(transport)
+            options = target.get("options", {})
+            if transport is Resend:
+                Resend(**options)
+            elif transport is Controlled:
+                Controlled(**options)
+            elif options.get("backend") in (
                 None,
                 "mailroom.email.QueueBackend",
             ):
                 raise ValueError
-        except (ValueError, TypeError, KeyError, AttributeError):
+        except (ValueError, TypeError, KeyError, AttributeError, ImportError, Rejected):
             errors.append(
                 Error(
                     "Configure queue sender, topic and independent transport",

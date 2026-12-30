@@ -2,6 +2,8 @@
 
 # Mailroom
 
+[Queue Django email, use Resend or REST, receive signed events and control delivery costs](docs/integrations.md)
+
 Track outbound side effects in Django, one destination at a time. If a CRM request times out after an email succeeds, Mailroom keeps the email acknowledged and holds the uncertain request for review.
 
 **Pre-beta development build · 0.1.0b1.dev1.** Install from a checkout with Python 3.12+ and Django 5.2 or 6.x. Ledgerroom and Backroom are optional. [Configure email, HubSpot, signed webhooks or debug delivery](docs/adapters.md).

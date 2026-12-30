@@ -276,3 +276,34 @@ class HubSpot:
         )
         if not rows or not rows[0].get("id"):
             raise Uncertain()
+
+
+class REST:
+    """One trusted endpoint and operation per account. Never interpolate job data."""
+
+    capabilities = Capabilities(retry_owner="mailroom")
+
+    def __init__(self, *, url, operation, method="POST", token=None, timeout=5):
+        parts = urlsplit(url)
+        if (
+            method not in ("POST", "PUT", "PATCH")
+            or not operation
+            or parts.scheme != "https"
+            or not parts.hostname
+            or parts.username is not None
+            or parts.fragment
+            or not 0 < timeout <= 10
+            or (token is not None and (not token or not token.isprintable()))
+        ):
+            raise Rejected()
+        self.url, self.operation, self.method = url, operation, method
+        self.token, self.timeout = token, timeout
+
+    def send(self, job, key):
+        if job.operation != self.operation:
+            raise Rejected()
+        headers = {"Content-Type": "application/json", "Idempotency-Key": key}
+        if self.token:
+            headers["Authorization"] = "Bearer " + self.token
+        body = json.dumps(job.payload, allow_nan=False, separators=(",", ":")).encode()
+        request(self.url, self.method, headers, body, self.timeout)
