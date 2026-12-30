@@ -157,6 +157,8 @@ Review unknown attempts by tenant. Check that the prior worker is stopped and ve
 
 ## Optional Ledgerroom integration
 
+Install the tested release with `python -m pip install 'ledgerroom[django]==0.1.0b4'`.
+
 In your application, define `receive = ledger_sender(resolve)` using `mailroom.planner.ledger_sender`. Your resolve function takes a Ledgerroom Event and returns routes. Set `LEDGERROOM_SEND` to the dotted path of receive on a dedicated sender. Acknowledgment means the plan committed. Run the Mailroom worker separately. This adapter assumes a single Ledgerroom source on the default database.
 
 The [inspection example](docs/use-cases.md#plan-an-inspection) shows which component owns each step from event publication through provider confirmation.
@@ -187,7 +189,7 @@ SQLite skips the two concurrency tests. With Podman running, use the same enviro
 bash postgres.sh
 ```
 
-The tests use a real [Ledgerroom outbox](https://github.com/vvangelovski/ledgerroom/blob/c4e26f4dcdcc226556884f7f35e2a9187322a7f7/docs/workers.md) and in-process destination doubles. They make no provider calls. The harness advances retry and pause deadlines directly in the test database.
+The tests use a real [Ledgerroom outbox](https://github.com/vvangelovski/ledgerroom/blob/85d1756/docs/workers.md) and in-process destination doubles. They make no provider calls. The harness advances retry and pause deadlines directly in the test database.
 
 ## Decision
 
