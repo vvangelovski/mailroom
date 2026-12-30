@@ -15,8 +15,11 @@ import os
 EMAIL_BACKEND = "mailroom.email.QueueBackend"
 DEFAULT_FROM_EMAIL = "orders@example.org"
 MAILROOM_EMAIL = {
-    "tenant": "shop", "account": "outgoing", "sender": DEFAULT_FROM_EMAIL,
-    "topic": "orders", "default_enabled": False,
+    "tenant": "shop",
+    "account": "outgoing",
+    "sender": DEFAULT_FROM_EMAIL,
+    "topic": "orders",
+    "default_enabled": False,
 }
 MAILROOM_DESTINATIONS = {
     ("shop", "outgoing"): {
@@ -27,7 +30,8 @@ MAILROOM_DESTINATIONS = {
         "adapter": "mailroom.adapters.REST",
         "options": {
             "url": "https://warehouse.example.org/orders",
-            "operation": "create", "method": "POST",
+            "operation": "create",
+            "method": "POST",
             "token": os.environ["WAREHOUSE_TOKEN"],
         },
     },
@@ -68,11 +72,17 @@ from django.views.decorators.csrf import csrf_exempt
 from mailroom.receiver import webhook
 from .services import record_order
 
+
 @csrf_exempt
 def orders(request):
     try:
-        webhook(request, tenant="shop", source="warehouse",
-                secret=settings.WAREHOUSE_SIGNING_SECRET, handle=record_order)
+        webhook(
+            request,
+            tenant="shop",
+            source="warehouse",
+            secret=settings.WAREHOUSE_SIGNING_SECRET,
+            handle=record_order,
+        )
     except ValueError:
         return HttpResponse(status=400)
     return HttpResponse(status=204)
@@ -104,13 +114,16 @@ for example inside a destination resolver.
 from mailroom.adapters import REST
 from mailroom.controls import Controlled
 
+
 def warehouse_entry(primary_url, standby_url, healthy):
     return {
         "adapter": Controlled,
         "options": {
             "versions": {"order-v1": REST(url=primary_url, operation="create")},
             "standby": {"order-v1": REST(url=standby_url, operation="create")},
-            "available": healthy, "units": 2, "daily_limit": 500,
+            "available": healthy,
+            "units": 2,
+            "daily_limit": 500,
         },
     }
 ```
