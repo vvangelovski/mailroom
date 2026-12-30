@@ -161,3 +161,46 @@ For offline testing use [provider conformance](conformance.md) and
 an isolated adapter and a zero-argument effect counter. Simulate one applied
 write followed by Uncertain, then acknowledge a repeated key without a second
 effect. Never use this intentional replay against a live provider.
+
+## Transactional inbox and outbox
+
+Apply migration 0014. For deferred handling replace the synchronous webhook
+call with `stage_webhook(request, tenant="shop", source="orders", secret=...)`
+from `mailroom.receiver`. Return success only after the staging transaction
+commits. For other protocols authenticate first and call `stage` with the
+same tenant, source, identity and raw body used by receive. Both staging
+functions return (receipt, created). Use one mode per source because the
+synchronous and deferred APIs share receipt identities.
+
+Process pending records in your worker. Use a trusted handler per tenant and
+source. The example assumes record_order writes only to the default database.
+
+```python
+from mailroom.planner import Route
+from mailroom.receiver import pending, process
+from .services import record_order
+
+
+def apply_order(data):
+    record_order(data)
+    return [Route("order-v1", "warehouse", "create", str(data["order"]), data)]
+
+
+scope = {"tenant": "shop", "source": "orders"}
+for cursor, identity in pending(**scope, limit=100):
+    process(**scope, identity=identity, handle=apply_order)
+```
+
+Use the same source at staging and processing. Reserve the outbox source
+`mailroom.inbound` for this API. Each process call locks one staged record,
+runs the handler, snapshots the returned routes, links the plan and clears
+the inbound payload in one default-database transaction. Repeated calls
+return the same plan. Outbound payloads follow their own retention policy.
+The normal Mailroom worker performs delivery after commit.
+
+On an exception the input remains pending. Catch errors outside process,
+record the failed identity, and page past it with after=cursor. Restart
+at zero for the next retry sweep. The application owns backoff and alerts.
+Never perform external effects inside the handler. SQLite can raise a lock
+error under concurrent writes. Retry the whole transaction. Keep receipt
+history and drain pending records before reversing migration 0014.
