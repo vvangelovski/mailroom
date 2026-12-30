@@ -2,7 +2,7 @@
 
 See how to [replace a reminder when a visit moves](use-cases.md#decide-who-receives-a-message-and-when).
 
-Stop old workers before migrating through 0010_restore_batches. Upgrade
+Stop old workers before migrating through 0012_revision_and_quarantine. Upgrade
 producers and workers together. Older workers cannot enforce deadlines.
 Existing deliveries have no window and keep their current due times.
 
@@ -17,12 +17,22 @@ from mailroom.api import Notification, enqueue
 
 start = timezone.now() + timedelta(days=1)
 plan = enqueue(
-    tenant="north", source="bookings", event_id="reminder-42",
+    tenant="north",
+    source="bookings",
+    event_id="reminder-42",
     event={"booking": 42},
     routes=lambda: [
-        Notification("v1", "smtp", "send", "member:9", {"booking": 42},
-                     channel="email", topic="reminders",
-                     not_before=start, expires_at=start + timedelta(hours=2))
+        Notification(
+            "v1",
+            "smtp",
+            "send",
+            "member:9",
+            {"booking": 42},
+            channel="email",
+            topic="reminders",
+            not_before=start,
+            expires_at=start + timedelta(hours=2),
+        )
     ],
 )
 ```
@@ -42,8 +52,12 @@ Use opaque references without recipient data.
 ```python
 from mailroom.scheduling import cancel
 
-stopped = cancel(tenant="north", delivery_id=plan.deliveries.get().pk,
-                 actor="staff:7", reference="ticket-123")
+stopped = cancel(
+    tenant="north",
+    delivery_id=plan.deliveries.get().pk,
+    actor="staff:7",
+    reference="ticket-123",
+)
 ```
 
 True means cancelled, including repeated cancellation. The first actor,

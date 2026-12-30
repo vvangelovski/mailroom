@@ -63,3 +63,21 @@ def verify_provider(factory, job, *, capability="receipt"):
             raise AssertionError(f"{case}: expected {expected}, observed {status}")
         results[case] = status
     return results
+
+
+def verify_replay(factory, job):
+    """Isolated fixture returns (adapter, count_effects) and loses its first reply."""
+    adapter, count = factory()
+    identity = key(job)
+    original = deepcopy(job.payload)
+    try:
+        adapter.send(job, identity)
+    except Uncertain:
+        pass
+    else:
+        raise AssertionError("Expected lost acknowledgement")
+    if count() != 1:
+        raise AssertionError("Expected one effect before replay")
+    adapter.send(job, identity)
+    if count() != 1 or key(job) != identity or original != job.payload:
+        raise AssertionError("Replay duplicated an effect or changed the request")

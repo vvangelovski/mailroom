@@ -6,6 +6,86 @@ scripted case with less SQL than Mailroom. If a duplicate call-out costs
 money and the receiver offers a trustworthy receipt, Mailroom can hold
 uncertain work and check the receipt before anyone repeats the action.
 
+## M75 comparison
+
+30 December 2026. [Three-run SQLite scorecard](scorecard-m75-sqlite.json)
+on Python 3.12.9, Django 5.2.20, schema 0012, Celery 5.7.0 and django-tasks
+0.12.0. Use the [reproduction instructions](#reproduce-the-comparison) below. Each run
+contains 140 comparison cells covering two applications, five strategies,
+seven scenarios and two receiver policies. The remaining 18 checks cover
+worker behavior, recovery, provider contracts and throughput.
+
+### Receiver applies every write
+
+Each row summarizes seven cases per application. SQL is the median total
+on the caller thread. Times are medians over 21 cases including harness
+work. All rows had zero false acceptances. Every strategy had the same
+effect counts on both applications.
+
+| Strategy | Extra effects | Missing effects | Inspection SQL / ms | Approval SQL / ms |
+| --- | ---: | ---: | ---: | ---: |
+| Django on_commit | 0 | 2 | 204 / 4.56 | 85 / 1.10 |
+| Retrying outbox | 4 | 0 | 223 / 5.22 | 105 / 1.55 |
+| Celery solo | 4 | 0 | 203 / 41.86 | 98 / 37.63 |
+| django-tasks immediate | 4 | 0 | 203 / 4.88 | 98 / 1.50 |
+| Mailroom with receipts | 0 | 1 | 435 / 9.44 | 330 / 6.29 |
+
+The immediate backend runs inline at commit. The harness retries once on
+the modeled faults. That policy belongs to this fixture. This is the
+django-tasks package on Django 5.2, not a distributed Django 6 task worker.
+A [separate Django 6.0.11 run](scorecard-m75-django6.json) used the native
+django.tasks immediate backend. All 158 checks passed. Without receiver
+deduplication, native Tasks produced four extra effects on each workload,
+with 203 inspection queries and 98 approval queries. Mailroom retained two
+holds with zero extra effects. This single run is excluded from the 5.2
+medians. To repeat, use a separate lab environment with Django 6.0.11
+after installing dependencies and a fresh reports directory. The scorecard
+rejects mixing the two task APIs.
+
+Celery uses a local filesystem broker and polling. Do not rank production
+brokers from these timings. The procurement fixture is a standalone finance
+approval with repeated submission. No private Flowroom, live supplier,
+DBOS, Temporal or hosted email service participated in this comparison.
+
+Mailroom issued eight writes and six evidence reads per seven cases. Two
+attempts remained held. The superseded case had an effect, the no-write
+case did not. With perfect receiver deduplication all three retry strategies
+achieved seven effects without duplicates. They are the simpler choice
+when the recipient retains the same key throughout the retry window.
+
+### Worker and planning costs
+
+| Local test | M50 | M75 |
+| --- | ---: | ---: |
+| Sustained deliveries/s, 12 waves | 307.87 | 832.59 |
+| Single drain deliveries/s, 1,000 jobs | 319.85 | 776.88 |
+| Batch drain deliveries/s, 1,000 jobs | 1,496.39 | 1,669.72 |
+| Scan p50 / p95 ms | 3.125 / 7.466 | 1.369 / 1.463 |
+| Targeted p50 / p95 ms | 2.147 / 4.640 | 1.159 / 1.232 |
+| Scan / targeted SQL calls per delivery | 11 / 9 | 10 / 9 |
+| Inspection / approval SQL across seven cases | 521 / 416 | 435 / 330 |
+
+These are separate local runs under variable host load. The SQLite scanner
+uses the pending-order index and the worker reserves an account with one
+conditional write. The PostgreSQL completion query groups lease validation,
+account release and attempt recording. Only SQLite has new measured results.
+The 2× sustained throughput goal was met here. Neither workflow met the
+50% SQL reduction goal for individual events.
+
+In a separate 200-event planning trial, individual calls took 145.29 ms
+and 600 SQL calls versus 12.59 ms and 10 calls in one group. The batch
+shares a transaction. Do not extrapolate this gain to isolated requests.
+The regression suite enforces SQL ceilings of 600 and 20 respectively,
+plus 10 scan and 9 targeted calls on SQLite, 8 and 7 on PostgreSQL.
+Wall time is reported without hard thresholds on shared runners. Reports
+include planning, worker latency, per-worker counts and evidence checks.
+
+## Earlier measurements
+
+The sections below retain the original M45 and M50 baselines. The current
+harness adds the immediate backend and planning budgets. Use the M50
+checkout to reproduce the older four-strategy format.
+
 ## What was tested
 
 29 December 2026. Python 3.12.9, Django 5.2.20, SQLite, Mailroom schema

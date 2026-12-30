@@ -52,8 +52,9 @@ import hmac, json, time
 
 source = "north-smtp"
 stamp = str(int(time.time()))
-body = json.dumps(dict(event_id=provider_event_id, attempt=attempt_uuid_string,
-                       kind="delivered")).encode()
+body = json.dumps(
+    dict(event_id=provider_event_id, attempt=attempt_uuid_string, kind="delivered")
+).encode()
 signed = f"{stamp}.{source}.".encode() + body
 headers = {
     "Content-Type": "application/json",

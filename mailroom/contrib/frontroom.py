@@ -1,7 +1,8 @@
 """Import only in a project with Frontroom installed."""
 
-from frontroom.private import PrivateDataBlock
 from django.core.exceptions import PermissionDenied
+from frontroom.private import PrivateDataBlock
+
 from mailroom.inbox import entries, unread
 
 

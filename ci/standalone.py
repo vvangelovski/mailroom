@@ -1,7 +1,7 @@
 """Execute against the installed distribution outside the checkout."""
 
-from importlib.util import find_spec
 from importlib.resources import files
+from importlib.util import find_spec
 
 import django
 from django.conf import settings
@@ -11,6 +11,8 @@ assert find_spec("ledgerroom") is None
 assert find_spec("backroom") is None
 assert find_spec("frontroom") is None
 for asset in (
+    "py.typed",
+    "templates/mailroom/base.html",
     "templates/mailroom/inbox.html",
     "templates/mailroom/inbox_list.html",
     "templates/mailroom/frontroom.html",
@@ -31,8 +33,8 @@ django.setup()
 call_command("migrate", verbosity=0)
 call_command("makemigrations", "mailroom", check=True, dry_run=True)
 
-from mailroom.planner import enqueue, Route  # noqa: E402
-from mailroom.worker import work  # noqa: E402
+from mailroom.planner import Route, enqueue
+from mailroom.worker import work
 
 plan = enqueue(
     tenant="shop",
@@ -45,8 +47,8 @@ seen = []
 assert work(lambda job: seen.append(job.plan_id))["accepted"] == 1
 assert seen == [plan.pk]
 
-from mailroom.planner import Notification  # noqa: E402
-from mailroom.preferences import set_preference  # noqa: E402
+from mailroom.planner import Notification
+from mailroom.preferences import set_preference
 
 set_preference(
     tenant="shop",

@@ -53,7 +53,7 @@ outside the database. Never start sending directly from a stale snapshot.
    the restored application from provider writes. Set `MAILROOM_PAUSED = True`
    on every instance before starting it. New work calls then return a paused
    result. This setting cannot stop requests already in flight.
-2. Restore the complete snapshot and migrate through 0010. Reconcile
+2. Restore the complete snapshot and migrate through 0012. Reconcile
    business events, post-snapshot changes, opt-outs and provider activity
    against independent evidence. Recover any missing events separately.
 3. For **every tenant**, preview and quarantine all ready and retrying rows.

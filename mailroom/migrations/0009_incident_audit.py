@@ -4,20 +4,19 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('mailroom', '0008_account_limits'),
+        ("mailroom", "0008_account_limits"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='attempt',
-            name='decision_batch',
+            model_name="attempt",
+            name="decision_batch",
             field=models.UUIDField(blank=True, null=True),
         ),
         migrations.AddField(
-            model_name='attempt',
-            name='justification',
-            field=models.CharField(blank=True, default='', max_length=128),
+            model_name="attempt",
+            name="justification",
+            field=models.CharField(blank=True, default="", max_length=128),
         ),
     ]

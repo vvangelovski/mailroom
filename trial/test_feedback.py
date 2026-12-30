@@ -1,18 +1,23 @@
-import json, hmac, time
+import hmac
+import json
+import time
 from concurrent.futures import ThreadPoolExecutor
 from unittest import skipUnless
+
 from django.db import connection
-from django.test import TransactionTestCase, override_settings, Client
+from django.test import Client, TransactionTestCase, override_settings
 from django.urls import path
-from .test_preferences import prefer, plan
+
 from mailroom.feedback import receive
 from mailroom.models import Attempt, Delivery, Feedback, PolicyChange, PolicyEntry
-from mailroom.worker import work, _claim, _finish
+from mailroom.worker import _claim, _finish, work
+
+from .test_preferences import plan, prefer
 
 urlpatterns = [path("events/<slug:source>/", receive)]
 SECRET = b"x" * 32
 sources = {
-    name: dict(tenant=tenant, account=account, secret=SECRET)
+    name: {"tenant": tenant, "account": account, "secret": SECRET}
     for name, tenant, account in [
         ("primary", "north", "smtp"),
         ("other", "south", "smtp"),

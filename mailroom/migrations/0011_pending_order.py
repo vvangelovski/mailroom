@@ -4,11 +4,11 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-    dependencies = [  # noqa: RUF012 - Django migration declaration
+    dependencies = [
         ("mailroom", "0010_restore_batches"),
     ]
 
-    operations = [  # noqa: RUF012 - Django migration declaration
+    operations = [
         migrations.AddIndex(
             model_name="delivery",
             index=models.Index(

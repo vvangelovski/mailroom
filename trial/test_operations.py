@@ -3,14 +3,17 @@ from datetime import timedelta
 from importlib.util import find_spec
 from unittest import skipUnless
 from unittest.mock import Mock, patch
-from django.core.management import call_command, CommandError
+
+from django.core.management import CommandError, call_command
 from django.db import connection
 from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
+
 from mailroom.models import Attempt, Delivery, Feedback
-from mailroom.worker import work, _claim, _finish, expire
-from mailroom.operations import observe, decisions, metrics, redact
-from .test_preferences import prefer, plan
+from mailroom.operations import decisions, metrics, observe, redact
+from mailroom.worker import _claim, _finish, expire, work
+
+from .test_preferences import plan, prefer
 
 
 class Operations(TransactionTestCase):
@@ -19,7 +22,11 @@ class Operations(TransactionTestCase):
         plan()
         self.job = _claim()
         _finish(self.job, "unknown")
-        self.item = dict(token=str(self.job.lease), accepted=True, reference="receipt")
+        self.item = {
+            "token": str(self.job.lease),
+            "accepted": True,
+            "reference": "receipt",
+        }
 
     def test_evidence(self):
         self.assertEqual(metrics("north", 0)["overdue"], 1)
@@ -96,7 +103,7 @@ class Operations(TransactionTestCase):
         resolver = Mock(return_value={"adapter": lambda: adapter})
         with self.settings(MAILROOM_DESTINATION_RESOLVER=resolver):
             adapter.observed.return_value = False
-            self.assertEqual(list(observe("north", apply=True))[0]["status"], "held")
+            self.assertEqual(next(iter(observe("north", apply=True)))["status"], "held")
             adapter.observed.return_value = True
             list(observe("north"))
             self.assertEqual(Delivery.objects.get().state, "unknown")
@@ -132,7 +139,8 @@ class Operations(TransactionTestCase):
 
     @skipUnless(find_spec("anymail"), "optional")
     def test_anymail(self):
-        from anymail.signals import tracking, AnymailTrackingEvent
+        from anymail.signals import AnymailTrackingEvent, tracking
+
         from mailroom.contrib.anymail import connect
 
         connect(lambda *args: ("north", "smtp", self.job.lease), uid="trial")

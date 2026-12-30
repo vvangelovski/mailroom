@@ -14,35 +14,29 @@ from .destinations import Policy, Rejected, Retryable, dispatch, policy
 from .models import Attempt, Delivery, Window
 from .preferences import check, validate
 from .scheduling import expire_pending, overdue
+from .storage import accept, reserve, sqlite_candidate
 from .telemetry import emit
 
 
 @transaction.atomic
 def _claim(registered=False, *, tenant=None, delivery_id=None):
     now = timezone.now()
-    candidates = Delivery.objects.all()
-    if tenant is not None:
-        candidates = candidates.filter(plan__tenant=tenant)
-    if delivery_id is not None:
-        candidates = candidates.filter(pk=delivery_id)
-    eligible = Q(due__lte=now) & (Q(not_before=None) | Q(not_before__lte=now))
-    if registered and delivery_id is None:
-        busy = Window.objects.filter(
-            tenant=OuterRef("plan__tenant"), account=OuterRef("account")
-        ).filter(Q(owner__isnull=False) | Q(available__gt=now))
-        eligible &= ~Exists(busy)
-    candidates = candidates.filter(eligible | Q(expires_at__lte=now))
-    candidates = candidates.select_related("plan").order_by("due", "pk")
-    if connection.vendor == "sqlite" and delivery_id is None:
-        # SQLite can use the (state, due, rowid) index directly for each
-        # equality scan. IN plus ORDER BY otherwise sorts the entire backlog.
-        first = [candidates.filter(state=state).first() for state in ("ready", "retry")]
-        job = min(
-            (row for row in first if row),
-            key=lambda row: (row.due, row.pk),
-            default=None,
-        )
+    if connection.vendor == "sqlite":
+        job = sqlite_candidate(now, registered, tenant, delivery_id)
     else:
+        candidates = Delivery.objects.all()
+        if tenant is not None:
+            candidates = candidates.filter(plan__tenant=tenant)
+        if delivery_id is not None:
+            candidates = candidates.filter(pk=delivery_id)
+        eligible = Q(due__lte=now) & (Q(not_before=None) | Q(not_before__lte=now))
+        if registered and delivery_id is None:
+            busy = Window.objects.filter(
+                tenant=OuterRef("plan__tenant"), account=OuterRef("account")
+            ).filter(Q(owner__isnull=False) | Q(available__gt=now))
+            eligible &= ~Exists(busy)
+        candidates = candidates.filter(eligible | Q(expires_at__lte=now))
+        candidates = candidates.select_related("plan").order_by("due", "pk")
         job = (
             candidates.filter(state__in=["ready", "retry"])
             .select_for_update(
@@ -68,19 +62,12 @@ def _claim(registered=False, *, tenant=None, delivery_id=None):
         options = policy(job)
         # Atomic compare-and-set on a warm account. Deadlines and quotas
         # require rechecking the clock or counters after taking the lock.
-        reserved = (
-            job.expires_at is None
-            and not options.quota
-            and Window.objects.filter(
-                tenant=job.plan.tenant,
-                account=job.account,
-                owner=None,
-                available__lte=now,
-            ).update(
-                owner=job.lease, available=now + timedelta(seconds=options.spacing)
-            )
-        )
-        if not reserved:
+        reserved = None
+        if job.expires_at is None and not options.quota:
+            reserved = reserve(job, now, now + timedelta(seconds=options.spacing))
+            if reserved is False:
+                return None
+        if reserved is None:
             window, _ = Window.objects.select_for_update().get_or_create(
                 tenant=job.plan.tenant, account=job.account, defaults={"available": now}
             )
@@ -112,6 +99,14 @@ def _claim(registered=False, *, tenant=None, delivery_id=None):
 @transaction.atomic
 def _finish(job, state, diagnostic="", delay=0):
     now = timezone.now()
+    if (
+        state == "accepted"
+        and not diagnostic
+        and not job.channel
+        and getattr(job, "_registered", False)
+        and connection.vendor in ("sqlite", "postgresql")
+    ):
+        return accept(job, now)
     # Serialize with authenticated callbacks before releasing the lease.
     early = None
     if job.channel == "email":
@@ -136,9 +131,20 @@ def _finish(job, state, diagnostic="", delay=0):
             window.available = max(window.available, now + timedelta(seconds=delay))
         if diagnostic in ("retryable", "throttled", "unconfirmed", "lease_expired"):
             options = policy(job)
-            if options.failure_limit:
-                window.failures = min(window.failures + 1, options.failure_limit)
-                if window.failures >= options.failure_limit:
+            if options.adaptive_max or options.failure_limit:
+                window.failures = min(
+                    window.failures + 1,
+                    max(options.failure_limit, 20 if options.adaptive_max else 0),
+                )
+                if options.adaptive_max and diagnostic in ("throttled", "retryable"):
+                    penalty = min(
+                        options.adaptive_max,
+                        options.backoff * 2 ** (min(window.failures, 20) - 1),
+                    )
+                    window.available = max(
+                        window.available, now + timedelta(seconds=penalty)
+                    )
+                if options.failure_limit and window.failures >= options.failure_limit:
                     window.available = max(
                         window.available, now + timedelta(seconds=options.cooldown)
                     )

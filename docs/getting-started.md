@@ -14,9 +14,11 @@ import django
 from django.conf import settings
 from django.core.management import call_command
 
-settings.configure(SECRET_KEY="trial", INSTALLED_APPS=["mailroom"],
-                   DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3",
-                                           "NAME": ":memory:"}})
+settings.configure(
+    SECRET_KEY="trial",
+    INSTALLED_APPS=["mailroom"],
+    DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}},
+)
 django.setup()
 call_command("migrate", verbosity=0)
 ```
@@ -33,11 +35,19 @@ from django.db import transaction
 from mailroom.api import Route, decisions, enqueue, metrics, work
 from mailroom.models import Attempt
 
+
 def plan():
-    return enqueue(tenant="north", source="shop", event_id="42",
-                   event={"order": 42},
-                   routes=lambda: [Route("v1", name, "sync", "order:42", {"id":42})
-                                   for name in ("crm", "warehouse")])
+    return enqueue(
+        tenant="north",
+        source="shop",
+        event_id="42",
+        event={"order": 42},
+        routes=lambda: [
+            Route("v1", name, "sync", "order:42", {"id": 42})
+            for name in ("crm", "warehouse")
+        ],
+    )
+
 
 # A cancelled business transaction must leave no work behind.
 with transaction.atomic():
@@ -58,10 +68,13 @@ The next worker must leave it alone.
 
 ```python
 received = []
+
+
 def send(job):
     received.append(job.account)
     if job.account == "crm":
         raise TimeoutError()
+
 
 work(send)
 work(send)
@@ -100,16 +113,26 @@ and [operations](operations.md). Never send external traffic inside the planner.
 ```python
 from mailroom.api import Adapter, Policy
 
+
 class Warehouse:
     def deliver(self, message):
         received.append(message.idempotency_key)
 
+
 settings.MAILROOM_DESTINATIONS = {
-    ("north", "api"): {"adapter": Adapter, "options": {"provider": Warehouse()},
-                       "policy": {"quota": 10, "period": 60, "failure_limit": 3}}
+    ("north", "api"): {
+        "adapter": Adapter,
+        "options": {"provider": Warehouse()},
+        "policy": {"quota": 10, "period": 60, "failure_limit": 3},
+    }
 }
-enqueue(tenant="north", source="shop", event_id="43", event={"order":43},
-        routes=lambda: [Route("v1","api","sync","order:43",{"id":43})])
+enqueue(
+    tenant="north",
+    source="shop",
+    event_id="43",
+    event={"order": 43},
+    routes=lambda: [Route("v1", "api", "sync", "order:43", {"id": 43})],
+)
 assert work()["accepted"] == 1
 assert len(received[-1]) == 64
 ```

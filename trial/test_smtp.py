@@ -2,9 +2,12 @@ import smtplib
 from socketserver import StreamRequestHandler, ThreadingTCPServer
 from threading import Thread
 from unittest.mock import patch
+
 from django.test import TransactionTestCase, override_settings
+
 from mailroom.models import Attempt, Delivery
 from mailroom.worker import work
+
 from .test_preferences import plan, prefer
 
 
@@ -38,14 +41,14 @@ class Faults(StreamRequestHandler):
     EMAIL_HOST="127.0.0.1",
     EMAIL_TIMEOUT=3,
     MAILROOM_DESTINATIONS={
-        ("north", "smtp"): dict(
-            adapter="mailroom.adapters.Email",
-            options=dict(
-                recipient=lambda *_: "demo@example.invalid",
-                subject="test",
-                text="receipt",
-            ),
-        )
+        ("north", "smtp"): {
+            "adapter": "mailroom.adapters.Email",
+            "options": {
+                "recipient": lambda *_: "demo@example.invalid",
+                "subject": "test",
+                "text": "receipt",
+            },
+        }
     },
 )
 class SMTP(TransactionTestCase):

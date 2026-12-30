@@ -21,7 +21,11 @@ def _refusal(code):
 
 
 def send_email(message):
+    from .email import QueueBackend
+
     connection = mail.get_connection()
+    if isinstance(connection, QueueBackend):
+        raise Rejected("Use PlainText with an independent downstream backend")
     if type(connection) is not EmailBackend:
         # Other backends may perform several operations before raising.
         try:

@@ -4,6 +4,7 @@ import os
 import secrets
 from pathlib import Path
 from wsgiref.simple_server import make_server
+
 import django
 
 
@@ -22,6 +23,7 @@ def main():
     from django.contrib.staticfiles.handlers import StaticFilesHandler
     from django.core.management import call_command
     from django.core.wsgi import get_wsgi_application
+
     from mailroom.planner import Notification, enqueue
     from mailroom.worker import work
 

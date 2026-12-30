@@ -173,6 +173,12 @@ class AWS(TransactionTestCase):
         self.assertTrue(PolicyEntry.objects.get().active)
 
     def test_disposable_probe(self):
+        self.run_probe(False)
+
+    def test_discarded_probe_reply(self):
+        self.run_probe(True)
+
+    def run_probe(self, lose_reply):
         from verification.aws_probe import probe
 
         clients = {
@@ -250,7 +256,7 @@ class AWS(TransactionTestCase):
         ):
             with self.assertRaises(RuntimeError):
                 probe(REGION, "wrong", "probe", "sender@example.com")
-            probe(REGION, "123", "probe", "sender@example.com")
+            probe(REGION, "123", "probe", "sender@example.com", lose_reply=lose_reply)
         self.assertEqual(queue.delete_message.call_count, 4)
         self.assertEqual(queue.send_message_batch.call_count, 2)
         self.assertEqual(clients["sesv2"].send_email.call_count, 1)

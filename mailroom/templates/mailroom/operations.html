@@ -1,4 +1,4 @@
-{% extends "backroom/base.html" %}
+{% extends mr_base|default:"backroom/base.html" %}
 {% load static %}
 {% block head %}{{ block.super }}<meta name="turbo-cache-control" content="no-cache"><link rel="stylesheet" href="{% static 'mailroom/operations.css' %}">{% endblock %}
 {% block content %}
@@ -24,12 +24,12 @@
 <label>Status <select name="state"><option value="">All statuses</option>{% for value in states %}<option value="{{ value }}"{% if value == state %} selected{% endif %}>{{ value|capfirst }}</option>{% endfor %}</select></label>
 <button>Filter</button>
 </form>
-{% if batch_form %}<form method="post" action="{% url 'admin:mailroom_batch' %}" data-turbo="false">{% csrf_token %}
+{% if batch_form %}<form method="post" action="{% url mr_namespace|default:"admin"|add:":mailroom_batch" %}" data-turbo="false">{% csrf_token %}
 <h2>Review selected holds</h2><p>Select only deliveries covered by the same evidence and outcome. Leave uncertain deliveries unchecked.</p>{% endif %}
 <div class="mr-scroll"><table>
 <thead><tr><th>Delivery</th><th>Destination</th><th>Operation</th><th>Status</th><th>Attempts</th><th>Planned</th></tr></thead>
 <tbody>{% for job in page %}<tr>
-<td>{% if batch_form %}{% for attempt in job.attempt_set.all %}{% if attempt.outcome == "unknown" %}<input type="checkbox" name="attempt" aria-label="Select delivery {{ job.pk }}" value="{{ attempt.token }}">{% endif %}{% endfor %}{% endif %}<a href="{% url 'admin:mailroom_detail' job.pk %}">#{{ job.pk }}</a></td>
+<td>{% if batch_form %}{% for attempt in job.attempt_set.all %}{% if attempt.outcome == "unknown" %}<input type="checkbox" name="attempt" aria-label="Select delivery {{ job.pk }}" value="{{ attempt.token }}">{% endif %}{% endfor %}{% endif %}<a href="{% url mr_namespace|default:"admin"|add:":mailroom_detail" job.pk %}">#{{ job.pk }}</a></td>
 <td>{{ job.account }}</td><td>{{ job.operation }}</td><td>{{ job.state }}</td><td>{{ job.attempts }}</td><td>{{ job.plan.created|date:"SHORT_DATETIME_FORMAT" }}</td>
 </tr>{% empty %}<tr><td colspan="6">No matching deliveries.</td></tr>{% endfor %}</tbody></table></div>
 {% if batch_form %}{{ batch_form.as_p }}<button>Preview decisions</button></form>{% endif %}

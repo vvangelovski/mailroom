@@ -5,25 +5,39 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('mailroom', '0005_inboxentry'),
+        ("mailroom", "0005_inboxentry"),
     ]
 
     operations = [
         migrations.CreateModel(
-            name='Feedback',
+            name="Feedback",
             fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('tenant', models.CharField(max_length=128)),
-                ('account', models.CharField(max_length=128)),
-                ('event_id', models.CharField(max_length=128)),
-                ('kind', models.CharField(max_length=24)),
-                ('received', models.DateTimeField(auto_now_add=True)),
-                ('attempt', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='feedback', to='mailroom.attempt')),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("tenant", models.CharField(max_length=128)),
+                ("account", models.CharField(max_length=128)),
+                ("event_id", models.CharField(max_length=128)),
+                ("kind", models.CharField(max_length=24)),
+                ("received", models.DateTimeField(auto_now_add=True)),
+                (
+                    "attempt",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="feedback",
+                        to="mailroom.attempt",
+                    ),
+                ),
             ],
             options={
-                'unique_together': {('tenant', 'account', 'event_id')},
+                "unique_together": {("tenant", "account", "event_id")},
             },
         ),
     ]

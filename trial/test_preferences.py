@@ -8,7 +8,7 @@ from django.utils import timezone
 from mailroom.models import Attempt, Delivery, PolicyChange, PolicyEntry
 from mailroom.planner import Notification, Route, enqueue
 from mailroom.preferences import set_preference, set_suppression, suppression_reason
-from mailroom.worker import work, Retryable, reconcile
+from mailroom.worker import Retryable, reconcile, work
 
 EMAIL = Notification(
     "receipt-v1",
@@ -19,8 +19,8 @@ EMAIL = Notification(
     channel="email",
     topic="receipts",
 )
-SCOPE = dict(tenant="north", target="member:1", channel="email")
-AUDIT = dict(actor="member:1", reference="settings-1")
+SCOPE = {"tenant": "north", "target": "member:1", "channel": "email"}
+AUDIT = {"actor": "member:1", "reference": "settings-1"}
 
 
 def prefer(enabled):

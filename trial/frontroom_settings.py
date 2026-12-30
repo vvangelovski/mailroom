@@ -1,6 +1,6 @@
-from .dashboard_settings import *  # noqa: F403
+from .dashboard_settings import *
 from .dashboard_settings import INSTALLED_APPS
-from .inbox_settings import MAILROOM_INBOX_SCOPE, MAILROOM_DESTINATIONS  # noqa: F401
+from .inbox_settings import MAILROOM_DESTINATIONS, MAILROOM_INBOX_SCOPE  # noqa: F401
 
 INSTALLED_APPS = [
     *INSTALLED_APPS,

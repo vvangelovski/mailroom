@@ -43,15 +43,33 @@ The inbox shows 20 entries per page. The unread count excludes archived entries.
 from mailroom.api import Notification, enqueue
 from mailroom.preferences import set_preference
 
-set_preference(tenant="north", target="member:9", channel="inbox",
-               topic="bookings", enabled=True, actor="member:9", reference="settings-1")
+set_preference(
+    tenant="north",
+    target="member:9",
+    channel="inbox",
+    topic="bookings",
+    enabled=True,
+    actor="member:9",
+    reference="settings-1",
+)
 
-enqueue(tenant="north", source="booking", event_id="confirmed-42",
-        event={"id": 42}, routes=lambda: [
-            Notification("confirmation-v1", "inbox", "notify", "member:9",
-                         {"title": "Booking confirmed", "body": "Your slot is reserved."},
-                         channel="inbox", topic="bookings")
-        ])
+enqueue(
+    tenant="north",
+    source="booking",
+    event_id="confirmed-42",
+    event={"id": 42},
+    routes=lambda: [
+        Notification(
+            "confirmation-v1",
+            "inbox",
+            "notify",
+            "member:9",
+            {"title": "Booking confirmed", "body": "Your slot is reserved."},
+            channel="inbox",
+            topic="bookings",
+        )
+    ],
+)
 ```
 
 Record actual choices in your settings flow. The example assumes the member opted in. Run `python manage.py mailroom_work` with the registry enabled. A legacy MAILROOM_SEND callback takes precedence over the registry. Use nonempty plain text up to 200 characters for title and 16,000 for body. HTML is escaped.

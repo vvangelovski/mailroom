@@ -2,7 +2,8 @@
 
 from django.db import transaction
 from django.db.models import Q
-from .models import PolicyEntry, PolicyChange
+
+from .models import PolicyChange, PolicyEntry
 
 
 def validate(*values):

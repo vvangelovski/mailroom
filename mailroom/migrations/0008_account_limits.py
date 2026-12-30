@@ -4,25 +4,24 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('mailroom', '0007_delivery_windows'),
+        ("mailroom", "0007_delivery_windows"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='window',
-            name='failures',
+            model_name="window",
+            name="failures",
             field=models.PositiveIntegerField(default=0),
         ),
         migrations.AddField(
-            model_name='window',
-            name='period_start',
+            model_name="window",
+            name="period_start",
             field=models.DateTimeField(null=True),
         ),
         migrations.AddField(
-            model_name='window',
-            name='used',
+            model_name="window",
+            name="used",
             field=models.PositiveIntegerField(default=0),
         ),
     ]

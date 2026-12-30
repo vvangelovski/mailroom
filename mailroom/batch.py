@@ -44,7 +44,12 @@ def _claim(tenant, account, size, counts):
     if not jobs:
         return [], None
     options = policy(jobs[0])
-    if options.spacing or options.quota or options.failure_limit:
+    if (
+        options.spacing
+        or options.quota
+        or options.failure_limit
+        or options.adaptive_max
+    ):
         raise ValueError("Use work() for paced or circuit-protected accounts")
     window, _ = Window.objects.select_for_update().get_or_create(
         tenant=tenant, account=account, defaults={"available": now}

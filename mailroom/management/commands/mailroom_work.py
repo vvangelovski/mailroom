@@ -1,12 +1,14 @@
 import json
 import signal
-from threading import Event, main_thread, current_thread
-from django.db import close_old_connections
+from threading import Event, current_thread, main_thread
+
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
+from django.db import close_old_connections
 from django.utils.module_loading import import_string
-from mailroom.worker import work
+
 from mailroom.destinations import dispatch
+from mailroom.worker import work
 
 
 class Command(BaseCommand):

@@ -8,12 +8,13 @@ worker speed, evidence of delivery and human review cost.
 ## Upgrade and wake one delivery
 
 Run `python manage.py migrate mailroom` before starting new workers.
+[Follow the schema 0012 rollout procedure](release.md#upgrade-from-schema-0011).
 Migration 0011 adds a partial index on due time and ID for ready and retry
 rows on databases supporting partial indexes. Plan a maintenance window for
 an existing large table. This is an ordinary index build and can block writes.
 Check index use with the actual workload before attributing PostgreSQL gains
 to it. To roll back, stop issuing targeted calls and use the previous
-worker. The index can remain until a separate rollback to migration 0010.
+worker. Keep the index for the current SQLite scanner and preserve all 0012 audit records.
 
 If a committed inspection creates a single urgent dispatch and your
 application already knows its delivery ID, run this in a worker after commit.
