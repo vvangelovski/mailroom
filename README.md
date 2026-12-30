@@ -16,6 +16,8 @@ Track outbound side effects in Django, one destination at a time. If a CRM reque
 
 [Batch machine deliveries](docs/providers.md#native-batches) · [Observe worker completions](docs/providers.md#observe-worker-completions) · [Optional SQS, EventBridge and SES](docs/aws.md)
 
+[Wake an urgent delivery](docs/pilot.md#upgrade-and-wake-one-delivery) · [Rehearse an outage](docs/pilot.md#rehearse-an-outage) · [Evaluate a pilot](docs/pilot.md#evaluate-the-first-cohort)
+
 ## Is Mailroom a fit?
 
 - **Draining a backlog?** [Compare single and batch workers](verification/BENCHMARKS.md#worker-cost-before-and-after). Only independent machine deliveries qualify for batching. Recipient notifications keep their individual policy checks.

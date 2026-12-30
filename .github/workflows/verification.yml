@@ -111,6 +111,9 @@ jobs:
             crash-*.json
             scale-*.json
             batch-*.json
+            sustained-*.json
+            wakeup-*.json
+            rehearsal-*.json
             contention-*.json
             restore-*.json
             scorecard-ci-*.json

@@ -1,6 +1,6 @@
 # Mailroom release roadmap
 
-**Current decision · 29 December 2026** — Prepare a limited pilot of
+**Current decision · 30 December 2026** — Prepare a limited pilot of
 `0.1.0.dev0`. Keep the pilot to one business event with a known cost for a
 duplicate or missed action. The following release criteria are proposed.
 There is no scheduled release date.
@@ -86,6 +86,16 @@ before broader rollout.
 | 44 | [SQS standard and FIFO](docs/aws.md) with per-entry outcomes | Verify consumer deduplication across retries |
 | 45 | [EventBridge partial results and disposable probe](docs/aws.md#optional-live-probe) | Run the optional stack in an isolated account |
 
+
+## Milestones 46 to 50 · Pilot rehearsal
+
+| Milestone | Implemented | Evidence still required |
+| --- | --- | --- |
+| 46 | [Tenant-scoped wake-ups](docs/pilot.md#upgrade-and-wake-one-delivery) and paired latency tests | End-to-end dispatch latency including provider calls |
+| 47 | Pending-order index and [sustained queue benchmark](verification/BENCHMARKS.md#m46-to-m50-follow-up) | PostgreSQL 0011 migration, four-worker throughput and actual query plans |
+| 48 | [Manual AWS probe](docs/aws.md#manual-github-actions-run) with delivery-key checks | Receipt artifact from a dedicated live stack |
+| 49 | [Operator drill](docs/pilot.md#rehearse-an-outage) with two reviewed attempts and one unresolved hold | Timed human investigation and recovery under load |
+| 50 | [Cohort reconciliation](docs/pilot.md#evaluate-the-first-cohort) with explicit release blockers | Real pilot evidence and independent release review |
 
 ## Before the first pilot
 

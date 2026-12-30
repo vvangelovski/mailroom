@@ -1,6 +1,6 @@
 # Can Mailroom recover a delivery after the worker loses the reply?
 
-**29 December 2026 · M45 decision · Proceed to a supervised rehearsal for one tenant.** The strongest
+**30 December 2026 · M50 decision · Proceed to a supervised rehearsal for one tenant.** The strongest
 candidate is a maintenance dispatch where a duplicate call-out costs money,
 the recipient system can provide a receipt, and a named operator can investigate
 missing evidence. Start with one destination and a reversible business action.
@@ -62,6 +62,23 @@ by their respective costs, then subtract extra provider reads, storage,
 worker time and review minutes at the team's actual rates. Count unresolved
 outcomes separately. A positive estimate that assumes every hold is harmless
 is insufficient. Never double-send live actions to build a control group.
+
+## M50 readiness
+
+**Proceed with a supervised rehearsal. Keep expansion blocked.** In three
+[local runs](verification/BENCHMARKS.md#m46-to-m50-follow-up), a worker
+given a tenant and delivery ID reduced median wake-up time by 31%. The
+existing queue scanner remains necessary for retries and lease expiry.
+The maintenance and standalone procurement comparison retained the same
+delivery outcomes. No new PostgreSQL or live AWS throughput claim follows
+from these measurements.
+
+The [1,000-delivery exercise](docs/pilot.md) left one case unconfirmed.
+The harness knew an effect occurred, but the operator lacked evidence.
+The readiness check correctly refused to treat that hold as a success.
+No production deliveries or human operator timings are represented here.
+Before expanding, require a reconciled live cohort and an operator review
+of actual costs. Keep AWS evidence separate from a pilot using other providers.
 
 ## M45 feasibility review
 

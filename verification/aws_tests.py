@@ -262,7 +262,9 @@ class AWS(TransactionTestCase):
         from mailroom.capabilities import capabilities
 
         guide = Path(__file__).resolve().parents[1] / "docs" / "aws.md"
-        config, poll = re.findall(r"```python\n(.*?)\n```", guide.read_text(), re.DOTALL)
+        config, poll = re.findall(
+            r"```python\n(.*?)\n```", guide.read_text(), re.DOTALL
+        )
         namespace = {}
         with patch("mailroom.contrib.aws.client") as make:
             make.return_value.receive_message.return_value = {}
@@ -301,3 +303,19 @@ class AWS(TransactionTestCase):
         with self.assertRaises(Uncertain):
             queue.send_batch(self.messages[:1])
         self.assertEqual(sdk.send_message_batch.call_count, 2)
+
+    def test_probe_does_not_delete_another_delivery(self):
+        from verification.aws_probe import readback
+
+        sqs = Mock()
+        sqs.receive_message.return_value = {
+            "Messages": [
+                {
+                    "ReceiptHandle": "sample",
+                    "Body": json.dumps({"id": "other", "payload": {"probe": "run"}}),
+                }
+            ]
+        }
+        with self.assertRaises(RuntimeError):
+            readback(sqs, "queue", "run", "expected")
+        sqs.delete_message.assert_not_called()
