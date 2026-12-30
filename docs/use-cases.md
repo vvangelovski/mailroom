@@ -20,21 +20,41 @@ from mailroom.api import Notification, Route, enqueue
 
 
 def plan_inspection(inspection_id, customer, supervisor, partner, revision):
-    event = {"inspection": inspection_id, "customer": customer,
-             "supervisor": supervisor, "partner": partner, "revision": revision}
+    event = {
+        "inspection": inspection_id,
+        "customer": customer,
+        "supervisor": supervisor,
+        "partner": partner,
+        "revision": revision,
+    }
     return enqueue(
-        tenant="north", source="maintenance", event_id=f"inspection-{inspection_id}",
+        tenant="north",
+        source="maintenance",
+        event_id=f"inspection-{inspection_id}",
         event=event,
         routes=lambda: [
-            Route("contact", "crm", "upsert", customer, {
-                "revision": revision,
-                "properties": {"mr_result": "inspected"},
-            }),
-            Notification("summary", "email", "send", supervisor,
-                         {"inspection": inspection_id},
-                         channel="email", topic="inspection"),
-            Route("dispatch", "partner", "post", partner,
-                  {"inspection": inspection_id}),
+            Route(
+                "contact",
+                "crm",
+                "upsert",
+                customer,
+                {
+                    "revision": revision,
+                    "properties": {"mr_result": "inspected"},
+                },
+            ),
+            Notification(
+                "summary",
+                "email",
+                "send",
+                supervisor,
+                {"inspection": inspection_id},
+                channel="email",
+                topic="inspection",
+            ),
+            Route(
+                "dispatch", "partner", "post", partner, {"inspection": inspection_id}
+            ),
         ],
     )
 ```

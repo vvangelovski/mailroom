@@ -5,13 +5,15 @@ from unittest import skipUnless
 from unittest.mock import Mock
 
 from django.core.management import call_command
-from django.db import connections, connection, transaction
+from django.db import connection, connections, transaction
 from django.test import TransactionTestCase
 from django.utils import timezone
 from ledgerroom.django.store import DjangoStore
+
 from mailroom.models import Attempt, Delivery, Plan
-from mailroom.planner import enqueue, ledger_sender, Route
-from mailroom.worker import work, Retryable, reconcile, expire, _claim, _finish
+from mailroom.planner import Route, enqueue, ledger_sender
+from mailroom.worker import Retryable, _claim, _finish, expire, reconcile, work
+
 from .tests import EVENT
 
 
@@ -22,13 +24,13 @@ def routes():
 
 
 def submit(**changes):
-    args = dict(
-        tenant="north",
-        source="app",
-        event_id="e",
-        event={"private": "never store"},
-        routes=routes,
-    )
+    args = {
+        "tenant": "north",
+        "source": "app",
+        "event_id": "e",
+        "event": {"private": "never store"},
+        "routes": routes,
+    }
     return enqueue(**{**args, **changes})
 
 
@@ -40,7 +42,7 @@ class PlannerTests(TransactionTestCase):
         with self.assertRaises(ValueError):
             submit(event={"different": 1})
         self.assertNotEqual(plan, submit(tenant="south"))
-        empty = submit(source="other", routes=lambda: [])
+        empty = submit(source="other", routes=list)
         self.assertFalse(submit(source="other").deliveries.exists())
         self.assertEqual(empty.deliveries.count(), 0)
         self.assertEqual(Delivery.objects.count(), 4)
@@ -92,7 +94,7 @@ class PlannerTests(TransactionTestCase):
         work(send)
         self.assertEqual(send.call_count, 2)
         first, last = Attempt.objects.order_by("id")
-        args = dict(token=first.token, accepted=True, reference="ticket-22")
+        args = {"token": first.token, "accepted": True, "reference": "ticket-22"}
         with self.assertRaises(Attempt.DoesNotExist):
             reconcile(tenant="south", **args)
         reconcile(tenant="north", **args)

@@ -1,10 +1,31 @@
 # Can Mailroom recover a delivery after the worker loses the reply?
 
-**30 December 2026 · M50 decision · Proceed to a supervised rehearsal for one tenant.** The strongest
+**30 December 2026 · M75 decision · Proceed to a supervised rehearsal for one tenant.** The strongest
 candidate is a maintenance dispatch where a duplicate call-out costs money,
 the recipient system can provide a receipt, and a named operator can investigate
 missing evidence. Start with one destination and a reversible business action.
 Defer general release pending [pilot evidence](ROADMAP.md#during-the-pilot).
+
+## M75 assessment
+
+Use Mailroom for a costly dispatch when a trusted receipt or a trained
+operator can settle a missing response. For a supplier with durable
+deduplication, start with a retrying outbox. In the [five-strategy comparison](verification/BENCHMARKS.md#m75-comparison),
+the outbox, Celery and django-tasks all completed the seven cases without
+duplicates under that receiver contract. Without deduplication they each
+created four extra effects. Mailroom held two cases and missed one effect
+on each workload. Human investigation remains a real operating cost.
+
+The SQLite sustained test improved from 308 to 833 deliveries/s, clearing
+the 2× goal. Inspection SQL fell 16.5% and approval SQL fell 20.7% across
+seven cases. Both miss the 50% goal. Bulk planning helps imports, while
+the individual approval path still costs 330 statements versus 105 for
+the outbox. Choose based on duplicate harm and evidence availability.
+
+Keep the public beta pending. The [distribution rehearsal](docs/release.md)
+uses a clean Django environment. The new PostgreSQL writes, dedicated AWS
+lost-reply probe, human operator timing and independent adoption still
+need external evidence. See the [pilot criteria](ROADMAP.md#during-the-pilot).
 
 ## What changed
 
@@ -38,7 +59,7 @@ rehearsal did not exercise the M24–M30 application changes as a release build.
 exposed a trade-off. With a receiver that applied every write, the retrying
 outbox and Celery each produced four duplicate effects. Mailroom produced
 none, but held two cases. One intended effect was missing and one had already
-happened. Mailroom used 521 SQL statements versus 223 for the outbox and 203
+happened. At M45 Mailroom used 521 SQL statements versus 223 for the outbox and 203
 for Celery in the measured thread. Celery used a filesystem transport and in-memory results.
 
 The [1,000-job drain](verification/BENCHMARKS.md#worker-cost-before-and-after)

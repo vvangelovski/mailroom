@@ -188,3 +188,15 @@ job, a green simulation or a previous Postmark receipt cannot count as a
 live pass. Check that three readbacks and one SES delivery were recorded.
 The command checks the run marker and the delivery key before deleting a
 machine message. Delete the disposable stack after reviewing the result.
+
+## Rehearse a discarded SES reply
+
+The manual workflow now adds `--lose-reply` to the confirmed probe command.
+After SES responds, the harness deliberately raises a timeout before the
+worker records acceptance. It checks that exactly one SES attempt is held,
+then requires authenticated Delivery evidence to resolve that attempt.
+Look for `recovered_lost_reply: true` in the successful artifact. This uses
+the same single simulator send as the ordinary probe. If the notification
+does not arrive, investigate first. Repeating the workflow creates another
+real request. Both paths have offline tests. A live result still requires
+the dedicated stack and regional sender.

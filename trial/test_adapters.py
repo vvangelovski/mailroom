@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from mailroom.destinations import Retryable
 from mailroom.models import Attempt, Delivery, Window
-from mailroom.planner import enqueue, Route
+from mailroom.planner import Route, enqueue
 from mailroom.worker import work
 
 
@@ -137,8 +137,9 @@ class Adapters(TransactionTestCase):
             contact(2),
             Route("v1", "partner", "notify", "desk", {"id": 42}),
         ]
-        with self.settings(MAILROOM_DESTINATIONS=registry), patch(
-            "http.client.HTTPSConnection", local
+        with (
+            self.settings(MAILROOM_DESTINATIONS=registry),
+            patch("http.client.HTTPSConnection", local),
         ):
             plan("confirm", routes)
             call_command("mailroom_work")
@@ -172,7 +173,7 @@ class Adapters(TransactionTestCase):
         self.assertEqual(
             sum(path.endswith("/upsert") for path, _, _ in server.calls), 2
         )
-        [(path, headers, body)] = [c for c in server.calls if c[0] == "/notify"]
+        [(_path, headers, body)] = [c for c in server.calls if c[0] == "/notify"]
         self.assertIsNone(headers.get("Authorization"))
         self.assertEqual(headers["X-Client"], "north")
         prefix = f"{headers['X-Mailroom-Timestamp']}.{headers['Idempotency-Key']}."
@@ -245,13 +246,16 @@ class Adapters(TransactionTestCase):
                 },
             }
         }
-        with self.settings(MAILROOM_DESTINATIONS=registry), patch(
-            "mailroom.adapters.request",
-            side_effect=[
-                b'{"status":"COMPLETE","results":[],"errors":[{"category":"OBJECT_NOT_FOUND"}]}',
-                b'{"status":"COMPLETE","results":[{"id":"9"}]}',
-            ],
-        ) as request:
+        with (
+            self.settings(MAILROOM_DESTINATIONS=registry),
+            patch(
+                "mailroom.adapters.request",
+                side_effect=[
+                    b'{"status":"COMPLETE","results":[],"errors":[{"category":"OBJECT_NOT_FOUND"}]}',
+                    b'{"status":"COMPLETE","results":[{"id":"9"}]}',
+                ],
+            ) as request,
+        ):
             plan("one", [contact(1)])
             self.assertEqual(work()["accepted"], 1)
             invalid = contact(2)
@@ -267,9 +271,10 @@ class Adapters(TransactionTestCase):
                 "options": {"url": "http://example.invalid", "secret": "demo"},
             }
         }
-        with self.settings(MAILROOM_DESTINATIONS=registry), patch(
-            "http.client.HTTPSConnection"
-        ) as transport:
+        with (
+            self.settings(MAILROOM_DESTINATIONS=registry),
+            patch("http.client.HTTPSConnection") as transport,
+        ):
             plan("one", [contact(1)])
             self.assertEqual(work()["failed"], 1)
             transport.assert_not_called()

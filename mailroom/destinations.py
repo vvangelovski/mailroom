@@ -35,6 +35,7 @@ class Policy:
     period: int = 60
     failure_limit: int = 0
     cooldown: int = 60
+    adaptive_max: int = 0
 
     def __post_init__(self):
         if any(
@@ -47,6 +48,7 @@ class Policy:
                 self.period,
                 self.failure_limit,
                 self.cooldown,
+                self.adaptive_max,
             )
         ) or not (
             1 <= self.attempts <= 10
@@ -55,6 +57,7 @@ class Policy:
             and 0 <= self.quota <= 1000000
             and 1 <= self.period <= 86400
             and 0 <= self.failure_limit <= 1000
+            and 0 <= self.adaptive_max <= 86400
             and 1 <= self.cooldown <= 86400
         ):
             raise ValueError("Invalid delivery policy")

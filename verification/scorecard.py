@@ -17,10 +17,17 @@ def summarize(folders, database, procurement):
         ]
         signatures = []
         for rows in groups:
+            for row in rows:
+                api = row.get("task_api", "django_tasks")
+                if (
+                    api not in ("django_tasks", "django.tasks")
+                    or output.setdefault("task_api", api) != api
+                ):
+                    raise ValueError("Mixed task backends")
             cells = {(r["strategy"], r["fault"], r["deduplicate"]) for r in rows}
             expected = {
                 (strategy, fault, dedup)
-                for strategy in ("callback", "outbox", "celery", "mailroom")
+                for strategy in ("callback", "outbox", "celery", "tasks", "mailroom")
                 for fault in (
                     "ok",
                     "throttle",
@@ -55,7 +62,7 @@ def summarize(folders, database, procurement):
         if any(signature != signatures[0] for signature in signatures):
             raise ValueError("Cell outcomes vary. Inspect each run.")
         for dedup in (False, True):
-            for strategy in ("callback", "outbox", "celery", "mailroom"):
+            for strategy in ("callback", "outbox", "celery", "tasks", "mailroom"):
                 runs = [
                     [
                         r
@@ -168,6 +175,18 @@ def summarize(folders, database, procurement):
             ),
         }
         output["rehearsal"] = drills
+    planning = [load(folder, f"planning-{database}") for folder in folders]
+    for profile in planning:
+        if (
+            profile["database"] != database
+            or profile["bulk"]["queries"] > 20
+            or profile["single"]["queries"] > 600
+        ):
+            raise ValueError("Planning budget failed")
+    output["planning"] = {
+        mode: {key: median(p[mode][key] for p in planning) for key in ("queries", "ms")}
+        for mode in ("single", "bulk")
+    }
     output["restore"] = [load(folder, f"restore-{database}") for folder in folders]
     return output
 

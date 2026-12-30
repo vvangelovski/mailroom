@@ -113,6 +113,7 @@ jobs:
             batch-*.json
             sustained-*.json
             wakeup-*.json
+            planning-*.json
             rehearsal-*.json
             contention-*.json
             restore-*.json

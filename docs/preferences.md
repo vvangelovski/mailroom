@@ -11,21 +11,40 @@ from mailroom.api import Notification, enqueue
 from mailroom.preferences import set_preference, set_suppression
 
 recipient = dict(tenant="workshop-1", target="member:9", channel="email")
-set_preference(**recipient, topic="confirmations", enabled=True,
-               actor="member:9", reference="settings-18")
+set_preference(
+    **recipient,
+    topic="confirmations",
+    enabled=True,
+    actor="member:9",
+    reference="settings-18",
+)
 
 plan = enqueue(
-    tenant=recipient["tenant"], source="booking", event_id="confirmed-42",
+    tenant=recipient["tenant"],
+    source="booking",
+    event_id="confirmed-42",
     event={"id": 42},
     routes=lambda: [
-        Notification("v1", "email", "confirm", recipient["target"],
-                     {"reservation": 42}, channel="email", topic="confirmations")
+        Notification(
+            "v1",
+            "email",
+            "confirm",
+            recipient["target"],
+            {"reservation": 42},
+            channel="email",
+            topic="confirmations",
+        )
     ],
 )
 
 # A later opt-out applies to the waiting job when the worker claims it.
-set_preference(**recipient, topic="confirmations", enabled=False,
-               actor="member:9", reference="settings-19")
+set_preference(
+    **recipient,
+    topic="confirmations",
+    enabled=False,
+    actor="member:9",
+    reference="settings-19",
+)
 ```
 
 A topic is shared across rules and accounts for the same tenant, recipient and channel. Use the same channel identifier across providers. Do not reuse recipient identifiers. Set default_enabled=True only where your application explicitly wants delivery without a recorded preference. An explicit opt-out always wins over this default.
@@ -33,10 +52,12 @@ A topic is shared across rules and accounts for the same tenant, recipient and c
 ## Channel blocks
 
 ```python
-set_suppression(**recipient, reason="bounce", blocked=True,
-                actor="provider", reference="bounce-17")
-set_suppression(**recipient, reason="bounce", blocked=False,
-                actor="staff:3", reference="ticket-82")
+set_suppression(
+    **recipient, reason="bounce", blocked=True, actor="provider", reference="bounce-17"
+)
+set_suppression(
+    **recipient, reason="bounce", blocked=False, actor="staff:3", reference="ticket-82"
+)
 ```
 
 A block overrides all topic preferences on that channel, including explicit opt-ins. Each reason is independent. Removing a bounce block leaves a complaint block in effect. Use stable reason codes and opaque references. Authenticate provider callbacks and authorize staff before changing policy. Repeating the current decision is a no-op. PolicyChange records each transition with actor, reference and timestamp in the same transaction as PolicyEntry.

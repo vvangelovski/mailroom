@@ -1,6 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.test import Client, TransactionTestCase
 from django.urls import reverse
+
 from mailroom.inbox import Inbox
 from mailroom.models import InboxEntry
 from mailroom.planner import Notification, enqueue

@@ -1,17 +1,20 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
-from datetime import timedelta, datetime
+from datetime import datetime, timedelta
 from threading import Barrier
 from unittest import skipUnless
 from unittest.mock import patch
+
 from django.db import connection, transaction
 from django.test import TransactionTestCase
 from django.utils import timezone
-from mailroom.models import Delivery, Attempt, Window
+
+from mailroom.models import Attempt, Delivery, Window
 from mailroom.planner import Route
 from mailroom.scheduling import cancel
-from mailroom.worker import work, _claim, _finish, reconcile, Retryable
-from .test_preferences import plan, prefer, EMAIL
+from mailroom.worker import Retryable, _claim, _finish, reconcile, work
+
+from .test_preferences import EMAIL, plan, prefer
 
 ROUTE = Route("v1", "api", "update", "customer", {"id": 1})
 
@@ -59,7 +62,7 @@ class Schedule(TransactionTestCase):
 
     def test_cancel(self):
         row = plan("a", self.route).deliveries.get()
-        args = dict(delivery_id=row.pk, actor="staff", reference="ticket")
+        args = {"delivery_id": row.pk, "actor": "staff", "reference": "ticket"}
         with self.assertRaises(Delivery.DoesNotExist):
             cancel(tenant="south", **args)
         with transaction.atomic():
@@ -105,9 +108,12 @@ class Schedule(TransactionTestCase):
     def test_uncertain(self):
         plan("a", replace(ROUTE, expires_at=self.end))
         job = _claim()
-        args = dict(
-            tenant="north", delivery_id=job.pk, actor="staff", reference="ticket"
-        )
+        args = {
+            "tenant": "north",
+            "delivery_id": job.pk,
+            "actor": "staff",
+            "reference": "ticket",
+        }
         self.assertFalse(cancel(**args))
         _finish(job, "unknown")
         with patch("django.utils.timezone.now", return_value=self.end):

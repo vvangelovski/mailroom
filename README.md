@@ -4,7 +4,7 @@
 
 Track outbound side effects in Django, one destination at a time. If a CRM request times out after an email succeeds, Mailroom keeps the email acknowledged and holds the uncertain request for review.
 
-**Development prototype · 0.1.0.dev0.** Install from a checkout with Python 3.12+ and Django 5.2 or 6.x. Ledgerroom and Backroom are optional. [Configure email, HubSpot, signed webhooks or debug delivery](docs/adapters.md).
+**Pre-beta development build · 0.1.0b1.dev1.** Install from a checkout with Python 3.12+ and Django 5.2 or 6.x. Ledgerroom and Backroom are optional. [Configure email, HubSpot, signed webhooks or debug delivery](docs/adapters.md).
 
 [Run the getting-started tutorial](docs/getting-started.md) · [Operations and integration guide](docs/operations.md)
 
@@ -20,7 +20,10 @@ Track outbound side effects in Django, one destination at a time. If a CRM reque
 
 ## Is Mailroom a fit?
 
-- **Draining a backlog?** [Compare single and batch workers](verification/BENCHMARKS.md#worker-cost-before-and-after). Only independent machine deliveries qualify for batching. Recipient notifications keep their individual policy checks.
+- **Starting without other Rooms?** [Try the standalone walkthrough](docs/adoption.md) with a local mailbox, one lost reply and queued Django email.
+- **Upgrading?** [Read the schema 0012 release notes](docs/release.md) and [mount the standalone console](docs/console.md).
+
+- **Draining a backlog?** [Compare single and batch workers](verification/BENCHMARKS.md#m75-comparison). Only independent machine deliveries qualify for batching. Recipient notifications keep their individual policy checks.
 
 - **Trying it locally?** [Run a two-destination example](docs/getting-started.md) with SQLite and no credentials.
 - **Choosing between a queue and Mailroom?** [Read the feasibility study](FEASIBILITY.md). It compares missing and duplicate effects, holds and SQL cost.
@@ -60,7 +63,7 @@ Check the separate recovery artifact for evidence of a completed run.
 [review held deliveries in Backroom](docs/backroom.md#review-a-batch).
 The [maintenance outage benchmark](verification/README.md#provider-outage)
 queues 1,000 inspections, simulates lost replies and verifies recovery
-through operator commands. Upgrade to migration 0010. Existing scripts that
+through operator commands. Upgrade to migration 0012. Existing scripts that
 apply manual decisions must now pass `--justification`.
 
 ## Resolve missing acknowledgements
@@ -78,7 +81,7 @@ holds the attempt for reconciliation.
 
 ## Schedule or cancel deliveries
 
-[Delivery windows and cancellation](docs/scheduling.md) apply to notifications and API calls. Workers honour start times and deadlines across retries. Stop older workers and migrate through 0010 before using these options.
+[Delivery windows and cancellation](docs/scheduling.md) apply to notifications and API calls. Workers honour start times and deadlines across retries. Stop older workers and migrate through 0012 before using these options.
 
 ## Reconcile email feedback
 
@@ -124,10 +127,22 @@ with transaction.atomic():
         event_id="confirmed-42",
         event={"kind": "confirmed", "reservation": 42},
         routes=lambda: [
-            Notification("v1", "email", "confirm", "member:9", {"reservation": 42},
-                         channel="email", topic="confirmations"),
-            Route("v1", "crm", "upsert", "member:9",
-                  {"revision": 7, "properties": {"last_booking": "42"}}),
+            Notification(
+                "v1",
+                "email",
+                "confirm",
+                "member:9",
+                {"reservation": 42},
+                channel="email",
+                topic="confirmations",
+            ),
+            Route(
+                "v1",
+                "crm",
+                "upsert",
+                "member:9",
+                {"revision": 7, "properties": {"last_booking": "42"}},
+            ),
         ],
     )
 ```

@@ -22,7 +22,7 @@ def incidents(tenant, *, age=None):
     validate(tenant)
     configured = getattr(settings, "MAILROOM_ALERTS", {})
     if not isinstance(configured, dict):
-        raise ValueError("Expected alert settings by tenant")
+        raise ValueError("Expected alert settings by tenant")  # noqa: TRY004 - v1 exception contract
     config = configured.get(tenant, {})
     limits = {"age": 3600, "holds": None, "backlog": None, "failures": None}
     if not isinstance(config, dict) or config.keys() - limits.keys():
@@ -217,7 +217,7 @@ def observe(tenant, *, apply=False, limit=100, after=0, max_wait=0):
                     status = "throttled" if hint else "unavailable"
                 except Rejected:
                     status = "rejected"
-                except Exception:
+                except Exception:  # noqa: BLE001 - unavailable evidence stays held
                     status = "unavailable"
                 if status not in ("held", "unavailable", "throttled"):
                     break

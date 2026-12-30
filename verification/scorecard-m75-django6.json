@@ -1,0 +1,359 @@
+{
+  "database": "sqlite",
+  "repetitions": 1,
+  "strategies": [
+    {
+      "workload": "maintenance",
+      "dedup": false,
+      "strategy": "callback",
+      "duplicates": 0,
+      "missing": 2,
+      "false_accept": 0,
+      "unacknowledged": 4,
+      "writes": 7,
+      "reads": 0,
+      "median_sql": 204,
+      "median_case_ms": 4.66
+    },
+    {
+      "workload": "maintenance",
+      "dedup": false,
+      "strategy": "outbox",
+      "duplicates": 4,
+      "missing": 0,
+      "false_accept": 0,
+      "unacknowledged": 0,
+      "writes": 13,
+      "reads": 0,
+      "median_sql": 223,
+      "median_case_ms": 5.71
+    },
+    {
+      "workload": "maintenance",
+      "dedup": false,
+      "strategy": "celery",
+      "duplicates": 4,
+      "missing": 0,
+      "false_accept": 0,
+      "unacknowledged": 0,
+      "writes": 13,
+      "reads": 0,
+      "median_sql": 203,
+      "median_case_ms": 41.94
+    },
+    {
+      "workload": "maintenance",
+      "dedup": false,
+      "strategy": "tasks",
+      "duplicates": 4,
+      "missing": 0,
+      "false_accept": 0,
+      "unacknowledged": 0,
+      "writes": 13,
+      "reads": 0,
+      "median_sql": 203,
+      "median_case_ms": 5.26
+    },
+    {
+      "workload": "maintenance",
+      "dedup": false,
+      "strategy": "mailroom",
+      "duplicates": 0,
+      "missing": 1,
+      "false_accept": 0,
+      "unacknowledged": 1,
+      "writes": 8,
+      "reads": 6,
+      "median_sql": 435,
+      "median_case_ms": 10.15
+    },
+    {
+      "workload": "maintenance",
+      "dedup": true,
+      "strategy": "callback",
+      "duplicates": 0,
+      "missing": 2,
+      "false_accept": 0,
+      "unacknowledged": 4,
+      "writes": 7,
+      "reads": 0,
+      "median_sql": 204,
+      "median_case_ms": 4.64
+    },
+    {
+      "workload": "maintenance",
+      "dedup": true,
+      "strategy": "outbox",
+      "duplicates": 0,
+      "missing": 0,
+      "false_accept": 0,
+      "unacknowledged": 0,
+      "writes": 13,
+      "reads": 0,
+      "median_sql": 223,
+      "median_case_ms": 5.4
+    },
+    {
+      "workload": "maintenance",
+      "dedup": true,
+      "strategy": "celery",
+      "duplicates": 0,
+      "missing": 0,
+      "false_accept": 0,
+      "unacknowledged": 0,
+      "writes": 13,
+      "reads": 0,
+      "median_sql": 203,
+      "median_case_ms": 72.75
+    },
+    {
+      "workload": "maintenance",
+      "dedup": true,
+      "strategy": "tasks",
+      "duplicates": 0,
+      "missing": 0,
+      "false_accept": 0,
+      "unacknowledged": 0,
+      "writes": 13,
+      "reads": 0,
+      "median_sql": 203,
+      "median_case_ms": 5.24
+    },
+    {
+      "workload": "maintenance",
+      "dedup": true,
+      "strategy": "mailroom",
+      "duplicates": 0,
+      "missing": 1,
+      "false_accept": 0,
+      "unacknowledged": 1,
+      "writes": 8,
+      "reads": 6,
+      "median_sql": 435,
+      "median_case_ms": 9.53
+    },
+    {
+      "workload": "procurement",
+      "dedup": false,
+      "strategy": "callback",
+      "duplicates": 0,
+      "missing": 2,
+      "false_accept": 0,
+      "unacknowledged": 4,
+      "writes": 7,
+      "reads": 0,
+      "median_sql": 85,
+      "median_case_ms": 1.11
+    },
+    {
+      "workload": "procurement",
+      "dedup": false,
+      "strategy": "outbox",
+      "duplicates": 4,
+      "missing": 0,
+      "false_accept": 0,
+      "unacknowledged": 0,
+      "writes": 13,
+      "reads": 0,
+      "median_sql": 105,
+      "median_case_ms": 1.6
+    },
+    {
+      "workload": "procurement",
+      "dedup": false,
+      "strategy": "celery",
+      "duplicates": 4,
+      "missing": 0,
+      "false_accept": 0,
+      "unacknowledged": 0,
+      "writes": 13,
+      "reads": 0,
+      "median_sql": 98,
+      "median_case_ms": 37.79
+    },
+    {
+      "workload": "procurement",
+      "dedup": false,
+      "strategy": "tasks",
+      "duplicates": 4,
+      "missing": 0,
+      "false_accept": 0,
+      "unacknowledged": 0,
+      "writes": 13,
+      "reads": 0,
+      "median_sql": 98,
+      "median_case_ms": 1.91
+    },
+    {
+      "workload": "procurement",
+      "dedup": false,
+      "strategy": "mailroom",
+      "duplicates": 0,
+      "missing": 1,
+      "false_accept": 0,
+      "unacknowledged": 1,
+      "writes": 8,
+      "reads": 6,
+      "median_sql": 330,
+      "median_case_ms": 6.87
+    },
+    {
+      "workload": "procurement",
+      "dedup": true,
+      "strategy": "callback",
+      "duplicates": 0,
+      "missing": 2,
+      "false_accept": 0,
+      "unacknowledged": 4,
+      "writes": 7,
+      "reads": 0,
+      "median_sql": 85,
+      "median_case_ms": 1.19
+    },
+    {
+      "workload": "procurement",
+      "dedup": true,
+      "strategy": "outbox",
+      "duplicates": 0,
+      "missing": 0,
+      "false_accept": 0,
+      "unacknowledged": 0,
+      "writes": 13,
+      "reads": 0,
+      "median_sql": 105,
+      "median_case_ms": 1.58
+    },
+    {
+      "workload": "procurement",
+      "dedup": true,
+      "strategy": "celery",
+      "duplicates": 0,
+      "missing": 0,
+      "false_accept": 0,
+      "unacknowledged": 0,
+      "writes": 13,
+      "reads": 0,
+      "median_sql": 98,
+      "median_case_ms": 37.53
+    },
+    {
+      "workload": "procurement",
+      "dedup": true,
+      "strategy": "tasks",
+      "duplicates": 0,
+      "missing": 0,
+      "false_accept": 0,
+      "unacknowledged": 0,
+      "writes": 13,
+      "reads": 0,
+      "median_sql": 98,
+      "median_case_ms": 1.8
+    },
+    {
+      "workload": "procurement",
+      "dedup": true,
+      "strategy": "mailroom",
+      "duplicates": 0,
+      "missing": 1,
+      "false_accept": 0,
+      "unacknowledged": 1,
+      "writes": 8,
+      "reads": 6,
+      "median_sql": 330,
+      "median_case_ms": 6.21
+    }
+  ],
+  "task_api": "django.tasks",
+  "fair": {
+    "busy_p50_ms": 365.2,
+    "busy_p95_ms": 676.83,
+    "quiet_p50_ms": 54.86,
+    "quiet_p95_ms": 117.99,
+    "per_second": 139.84
+  },
+  "fifo": {
+    "busy_p50_ms": 295.99,
+    "busy_p95_ms": 603.38,
+    "quiet_p50_ms": 673.78,
+    "quiet_p95_ms": 713.13,
+    "per_second": 139.06
+  },
+  "scale": {
+    "deliveries": 1000,
+    "queries": 9003,
+    "per_second": 782.76,
+    "queries_per_delivery": 9.003
+  },
+  "batch": {
+    "deliveries": 1000,
+    "queries": 1203,
+    "per_second": 1657.51,
+    "queries_per_delivery": 1.203
+  },
+  "wakeup": {
+    "scan": {
+      "count": 100,
+      "queries": 1000,
+      "p50_ms": 1.385,
+      "p95_ms": 1.544,
+      "p99_ms": 1.814
+    },
+    "targeted": {
+      "count": 100,
+      "queries": 900,
+      "p50_ms": 1.174,
+      "p95_ms": 1.241,
+      "p99_ms": 1.402
+    }
+  },
+  "sustained": {
+    "workers": 1,
+    "median_per_second": 813.48
+  },
+  "rehearsal": [
+    {
+      "intended": 1000,
+      "oldest_hold_seconds": 1,
+      "decisions_per_1000": 2.0,
+      "decisions": 2,
+      "review_seconds": 0,
+      "duplicates": 0,
+      "missing": 0,
+      "unverified": 1,
+      "holds": 1,
+      "unaccepted": 1,
+      "false_acceptances": 0,
+      "scope_errors": 0,
+      "blockers": [
+        "unverified",
+        "unaccepted",
+        "simulation"
+      ],
+      "ready_for_review": false,
+      "scripted_review_ms": 6.44,
+      "database": "sqlite"
+    }
+  ],
+  "planning": {
+    "single": {
+      "queries": 600,
+      "ms": 139.38
+    },
+    "bulk": {
+      "queries": 6,
+      "ms": 28.78
+    }
+  },
+  "restore": [
+    {
+      "database": "sqlite",
+      "backup_bytes": 401408,
+      "restore_and_review_ms": 16.41,
+      "quarantined": 2,
+      "confirmed": 1,
+      "released": 1,
+      "effects": 3,
+      "duplicates": 0
+    }
+  ]
+}

@@ -1,9 +1,11 @@
 """Scheduling applies before claim. Authorize actors in the calling application."""
 
-from datetime import datetime, timezone as tz
+from datetime import UTC, datetime
+
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
+
 from .models import Delivery
 from .preferences import validate
 
@@ -16,8 +18,8 @@ def schedule(job, start, end):
             or timezone.is_naive(value)
         ):
             raise ValueError("Scheduling requires USE_TZ and aware datetimes")
-    start = start.astimezone(tz.utc) if start else None
-    end = end.astimezone(tz.utc) if end else None
+    start = start.astimezone(UTC) if start else None
+    end = end.astimezone(UTC) if end else None
     if start is not None and end is not None and start >= end:
         raise ValueError("Empty delivery window")
     job.not_before = start

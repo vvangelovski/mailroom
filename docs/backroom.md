@@ -6,7 +6,7 @@ The integration is optional. Mailroom uses Django alone for planning and dispatc
 
 ## Installation
 
-Install Mailroom and Backroom in a project with Django admin, sessions, authentication, messages, CSRF protection, static files and app template discovery. The demo pins a tested Backroom revision in [trial/backroom-requirements.txt](../trial/backroom-requirements.txt). Include both `mailroom` and `backroom` in INSTALLED_APPS. Run migrations through Mailroom 0010 and collect static files for deployment.
+Install Mailroom and Backroom in a project with Django admin, sessions, authentication, messages, CSRF protection, static files and app template discovery. The demo pins a tested Backroom revision in [trial/backroom-requirements.txt](../trial/backroom-requirements.txt). Include both `mailroom` and `backroom` in INSTALLED_APPS. Run migrations through Mailroom 0012 and collect static files for deployment.
 
 Mount the mixin before your AdminSite class. The following assumes your application already provides a membership lookup that verifies the current user and active workspace on every request.
 
@@ -17,6 +17,7 @@ from django.urls import path
 from mailroom.contrib.backroom import MailroomMixin
 from myapp.access import active_membership
 
+
 class Operations(MailroomMixin, admin.AdminSite):
     def mailroom_tenant(self, request):
         member = active_membership(request)
@@ -25,6 +26,7 @@ class Operations(MailroomMixin, admin.AdminSite):
     def mailroom_can_reconcile(self, request, tenant):
         member = active_membership(request)
         return bool(member and member.tenant_key == tenant and member.can_reconcile)
+
 
 site = Operations(name="ops")
 urlpatterns = [path("ops/", site_urls(site))]

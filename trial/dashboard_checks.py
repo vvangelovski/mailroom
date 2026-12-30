@@ -201,6 +201,19 @@ class Operations(TransactionTestCase):
         self.assertEqual(self.client.post(url, {"preview": proof}).status_code, 409)
         self.assertContains(self.client.get(self.detail), data["justification"])
 
+    def test_destination_changes_invalidate_preview(self):
+        url, data = self.batch()
+        preview = self.client.post(url, data).context_data["preview"]
+        token = data["attempt"][0]
+        Delivery.objects.filter(attempt__token=token).update(account="moved")
+        self.assertEqual(self.client.post(url, {"preview": preview}).status_code, 409)
+        self.assertEqual(
+            Attempt.objects.filter(
+                token__in=data["attempt"], outcome="unknown"
+            ).count(),
+            2,
+        )
+
     def test_batch_is_atomic(self):
         url, data = self.batch()
         proof = self.client.post(url, data).context_data["preview"]

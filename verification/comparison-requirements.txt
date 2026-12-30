@@ -1,1 +1,2 @@
 celery==5.7.0
+django-tasks==0.12.0

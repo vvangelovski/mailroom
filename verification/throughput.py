@@ -77,6 +77,12 @@ class Throughput(TransactionTestCase):
                 self.assertEqual(result["accepted"], 1)
         self.assertEqual(len(seen), 200)
         self.assertLess(queries["targeted"], queries["scan"])
+        self.assertLessEqual(
+            queries["targeted"], 700 if connection.vendor == "postgresql" else 900
+        )
+        self.assertLessEqual(
+            queries["scan"], 800 if connection.vendor == "postgresql" else 1000
+        )
         report(
             "wakeup",
             {
@@ -168,3 +174,46 @@ class Throughput(TransactionTestCase):
             Delivery.objects.filter(state="accepted").count(), size * rounds
         )
         report("sustained", {"rounds": rows, "workers": workers, "effects": len(seen)})
+
+    def test_planning(self):
+        from mailroom.planner import Route, enqueue, enqueue_many
+
+        profiles = {}
+        for mode in ("single", "bulk"):
+            events = [
+                (
+                    str(i),
+                    {"row": i},
+                    lambda i=i: [Route("v1", "dispatch", "notify", str(i), {})],
+                )
+                for i in range(200)
+            ]
+            queries = 0
+
+            def count(execute, statement, params, many, context):
+                nonlocal queries
+                queries += 1
+                return execute(statement, params, many, context)
+
+            with connection.execute_wrapper(count):
+                start = perf_counter()
+                if mode == "bulk":
+                    plans = enqueue_many(tenant="north", source=mode, events=events)
+                else:
+                    plans = [
+                        enqueue(
+                            tenant="north",
+                            source=mode,
+                            event_id=k,
+                            event=payload,
+                            routes=routes,
+                        )
+                        for k, payload, routes in events
+                    ]
+                elapsed = perf_counter() - start
+            self.assertEqual(len({plan.pk for plan in plans}), 200)
+            self.assertEqual(Delivery.objects.filter(plan__source=mode).count(), 200)
+            profiles[mode] = {"queries": queries, "ms": round(elapsed * 1000, 2)}
+        self.assertLessEqual(profiles["bulk"]["queries"], 20)
+        self.assertLessEqual(profiles["single"]["queries"], 600)
+        report("planning", profiles)

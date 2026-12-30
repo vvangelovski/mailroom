@@ -1,7 +1,7 @@
 # Mailroom release roadmap
 
 **Current decision · 30 December 2026** — Prepare a limited pilot of
-`0.1.0.dev0`. Keep the pilot to one business event with a known cost for a
+`0.1.0b1.dev1`. Keep the pilot to one business event with a known cost for a
 duplicate or missed action. The following release criteria are proposed.
 There is no scheduled release date.
 
@@ -96,6 +96,16 @@ before broader rollout.
 | 48 | [Manual AWS probe](docs/aws.md#manual-github-actions-run) with delivery-key checks | Receipt artifact from a dedicated live stack |
 | 49 | [Operator drill](docs/pilot.md#rehearse-an-outage) with two reviewed attempts and one unresolved hold | Timed human investigation and recovery under load |
 | 50 | [Cohort reconciliation](docs/pilot.md#evaluate-the-first-cohort) with explicit release blockers | Real pilot evidence and independent release review |
+
+## Milestones 51 to 75 · Beta preparation
+
+| Work | Implemented in the candidate | Acceptance evidence |
+| --- | --- | --- |
+| M51–M55 | Cold plan insertion, lease-fenced completion, grouped enqueue, indexed claims and SQL budgets | [Measured throughput and remaining SQL gap](verification/BENCHMARKS.md#m75-comparison). PostgreSQL CI still required on this candidate. |
+| M56–M60 | Declarative events, Django email backend, typed SDK protocols, development mailbox and system checks | [Executable adoption walkthrough](docs/adoption.md) and [provider fixtures](docs/conformance.md#optional-sdk-contracts) |
+| M61–M65 | Adaptive account delay, revision guard, quarantine records, 30 simulated outage days and in-flight upgrade test | [Upgrade contract](docs/release.md). Rehearse concurrent mixed-version deployment separately. |
+| M66–M70 | Standalone dashboard, evidence history, signed bulk decisions, Prometheus and OpenTelemetry measurements, capacity estimates | [Console guide](docs/console.md) and shared permission, isolation and replay tests |
+| M71–M75 | [Discarded SES reply](docs/aws.md#rehearse-a-discarded-ses-reply), expanded benchmark, privacy checks, API contract and development distributions | [Release decision](docs/release.md#release-decision). No live AWS result, independent operator study or published beta yet. |
 
 ## Before the first pilot
 

@@ -1,4 +1,5 @@
 from django.urls import path
+
 from . import inbox
 
 app_name = "mailroom"

@@ -3,14 +3,14 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from unittest import skipUnless
 
-from django.db import connection, connections, IntegrityError
+from django.db import IntegrityError, connection, connections
 from django.test import TransactionTestCase
-from ledgerroom import Event
-from ledgerroom.django.models import Pending, DestinationPause
 from django.utils import timezone
+from ledgerroom import Event
+from ledgerroom.django.models import DestinationPause, Pending
 from ledgerroom.django.store import DjangoStore
 
-from .comparison import accept, direct, dispatch, Throttled
+from .comparison import Throttled, accept, direct, dispatch
 from .models import Delivery, Plan
 
 EVENT = Event("north", "member:9", 1, "update-1", "member.updated", "{}")

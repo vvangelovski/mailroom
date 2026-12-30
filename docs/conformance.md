@@ -38,3 +38,20 @@ payload mutation. The original SDK check_adapter helper remains available.
 The suite checks the integration contract under scripted responses. Test
 real authentication, quotas, recipient matching and remote deduplication
 independently before trusting a provider.
+
+## Optional SDK contracts
+
+Implement `mailroom.sdk.Provider.deliver(message)` for single writes. A
+`ReceiptProvider` also implements `lookup_receipt(message)`. Its positive
+receipt must bind the original idempotency key to a nonempty reference.
+A missing or mismatched receipt cannot authorize another write.
+
+A native `BatchProvider` implements `send_batch(messages)`. Register an
+adapter with a single-send method as well and declare its [capabilities](providers.md#native-batches).
+To check mixed responses, call `mailroom.sdk.check_batch(factory, messages)`
+with four distinct synthetic Message objects for one tenant and account.
+The factory receives "mixed" and returns a disposable adapter. It must
+return None, Retryable(), Rejected() and Uncertain() in that order without
+changing the input. Do not supply a production adapter. This fixture checks
+shape and input integrity. Also test timeouts, response mismatches and the
+provider's actual deduplication boundary before relying on it.

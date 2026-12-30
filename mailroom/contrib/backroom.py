@@ -4,12 +4,14 @@ from django import forms
 from django.core import signing
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.http import Http404, HttpResponseNotAllowed, HttpResponseRedirect
 from django.shortcuts import get_object_or_404
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
 from django.views.decorators.csrf import csrf_protect
 
+from mailroom.destinations import key
 from mailroom.models import Attempt, Delivery
 from mailroom.operations import decisions, metrics
 from mailroom.worker import reconcile
@@ -194,20 +196,32 @@ class MailroomMixin:
         ):
             raise PermissionDenied
         actor = str(request.user.pk)
-        salt = f"mailroom.batch.{self.name}"
+        salt = f"mailroom.batch.v2.{self.name}"
         signed = request.POST.get("preview")
         try:
             if signed:
                 data = signing.loads(signed, salt=salt, max_age=600)
                 if (tenant, actor) != (data["tenant"], data["actor"]):
                     raise PermissionDenied
-                decisions(
-                    tenant,
-                    data["items"],
-                    actor=actor,
-                    justification=data["reason"],
-                    apply=True,
-                )
+                with transaction.atomic():
+                    decisions(
+                        tenant,
+                        data["items"],
+                        actor=actor,
+                        justification=data["reason"],
+                        apply=True,
+                    )
+                    # Reconcile locks the rows until the outer commit. Roll the
+                    # entire batch back if the previewed destination changed.
+                    current = (
+                        jobs.filter(
+                            attempt__token__in=[item["token"] for item in data["items"]]
+                        )
+                        .select_related("plan")
+                        .order_by("pk")
+                    )
+                    if [[row.pk, key(row)] for row in current] != data["identities"]:
+                        raise ValueError("Stale preview")
                 return HttpResponseRedirect(reverse(f"{self.name}:mailroom_operations"))
             form = Evidence(request.POST)
             tokens = request.POST.getlist("attempt")
@@ -238,6 +252,7 @@ class MailroomMixin:
                 "tenant": tenant,
                 "actor": actor,
                 "items": items,
+                "identities": [[row.pk, key(row)] for row in rows],
                 "reason": values["justification"],
             }
             signed = signing.dumps(data, salt=salt, compress=True)

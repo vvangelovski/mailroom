@@ -4,39 +4,40 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('mailroom', '0006_feedback'),
+        ("mailroom", "0006_feedback"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='delivery',
-            name='cancellation_reference',
-            field=models.CharField(blank=True, default='', max_length=128),
+            model_name="delivery",
+            name="cancellation_reference",
+            field=models.CharField(blank=True, default="", max_length=128),
         ),
         migrations.AddField(
-            model_name='delivery',
-            name='cancelled_at',
+            model_name="delivery",
+            name="cancelled_at",
             field=models.DateTimeField(blank=True, null=True),
         ),
         migrations.AddField(
-            model_name='delivery',
-            name='cancelled_by',
-            field=models.CharField(blank=True, default='', max_length=128),
+            model_name="delivery",
+            name="cancelled_by",
+            field=models.CharField(blank=True, default="", max_length=128),
         ),
         migrations.AddField(
-            model_name='delivery',
-            name='expires_at',
+            model_name="delivery",
+            name="expires_at",
             field=models.DateTimeField(blank=True, null=True),
         ),
         migrations.AddField(
-            model_name='delivery',
-            name='not_before',
+            model_name="delivery",
+            name="not_before",
             field=models.DateTimeField(blank=True, null=True),
         ),
         migrations.AddIndex(
-            model_name='delivery',
-            index=models.Index(fields=['state', 'expires_at'], name='mailroom_de_state_27ff89_idx'),
+            model_name="delivery",
+            index=models.Index(
+                fields=["state", "expires_at"], name="mailroom_de_state_27ff89_idx"
+            ),
         ),
     ]

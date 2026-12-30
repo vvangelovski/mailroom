@@ -28,7 +28,7 @@ def readback(sqs, url, run, identity, bus=False):
     raise RuntimeError("Missing queue evidence")
 
 
-def probe(region, account, stack, sender):
+def probe(region, account, stack, sender, *, lose_reply=False):
     from mailroom.models import Feedback
     from mailroom.planner import Notification, Route, enqueue
     from mailroom.worker import work
@@ -74,6 +74,18 @@ def probe(region, account, stack, sender):
             ),
         ),
     }
+    discarded = False
+    if lose_reply:
+        send = adapters["SES"].send
+
+        def drop_reply(job, identity):
+            nonlocal discarded
+            send(job, identity)
+            discarded = True
+            raise TimeoutError("Probe discarded provider reply")
+
+        adapters["SES"].send = drop_reply
+
     settings.MAILROOM_DESTINATIONS = {
         ("probe", name): {"adapter": lambda a=adapter: a}
         for name, adapter in adapters.items()
@@ -97,7 +109,17 @@ def probe(region, account, stack, sender):
     plan = enqueue(
         tenant="probe", source="live", event_id=run, event={}, routes=lambda: routes
     )
-    if work(limit=4).get("accepted") != 4:
+    counts = work(limit=4)
+    if (
+        counts.get("accepted") != (3 if lose_reply else 4)
+        or discarded != lose_reply
+        or (
+            lose_reply
+            and not plan.deliveries.filter(
+                account="SES", state="unknown", attempts=1
+            ).exists()
+        )
+    ):
         raise RuntimeError("Incomplete submission, investigate before another run")
     from mailroom.destinations import key
 
@@ -122,7 +144,26 @@ def probe(region, account, stack, sender):
             if Feedback.objects.filter(
                 kind="delivered", attempt__delivery__plan__event_id=run
             ).exists():
-                print(json.dumps({"passed": True, "readbacks": 3, "ses_delivered": 1}))
+                job = plan.deliveries.get(account="SES")
+                if (
+                    job.state != "accepted"
+                    or job.attempts != 1
+                    or (
+                        lose_reply
+                        and job.attempt_set.get().resolved_by != "mailroom.feedback"
+                    )
+                ):
+                    raise RuntimeError("SES receipt did not reconcile one attempt")
+                print(
+                    json.dumps(
+                        {
+                            "passed": True,
+                            "readbacks": 3,
+                            "ses_delivered": 1,
+                            "recovered_lost_reply": discarded,
+                        }
+                    )
+                )
                 return
             break
     raise RuntimeError("No SES delivery evidence")
@@ -133,6 +174,7 @@ if __name__ == "__main__":
     for key in ("region", "account", "stack", "sender"):
         parser.add_argument("--" + key, required=True)
     parser.add_argument("--confirm-live", required=True, action="store_true")
+    parser.add_argument("--lose-reply", action="store_true")
     args = parser.parse_args()
     settings.configure(
         SECRET_KEY=secrets.token_hex(32),
@@ -144,4 +186,6 @@ if __name__ == "__main__":
     )
     django.setup()
     call_command("migrate", verbosity=0)
-    probe(args.region, args.account, args.stack, args.sender)
+    probe(
+        args.region, args.account, args.stack, args.sender, lose_reply=args.lose_reply
+    )

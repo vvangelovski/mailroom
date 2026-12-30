@@ -1,9 +1,9 @@
-{% extends "backroom/base.html" %}
+{% extends mr_base|default:"backroom/base.html" %}
 {% load static %}
 {% block head %}{{ block.super }}<meta name="turbo-cache-control" content="no-cache"><link rel="stylesheet" href="{% static 'mailroom/operations.css' %}">{% endblock %}
 {% block content %}
 <section class="mr-ops">
-<a href="{% url 'admin:mailroom_operations' %}">← All deliveries</a>
+<a href="{% url mr_namespace|default:"admin"|add:":mailroom_operations" %}">← All deliveries</a>
 <h1>{{ title }}</h1>
 {% if invalid %}
 <p>No decisions were applied. Reload the uncertain queue, select up to 30 current holds for one destination and complete all evidence fields. Previews expire after ten minutes.</p>

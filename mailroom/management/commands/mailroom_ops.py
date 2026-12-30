@@ -1,7 +1,9 @@
 import json
-from django.core.management.base import BaseCommand, CommandError
+
 from django.core.exceptions import ObjectDoesNotExist
-from mailroom.operations import metrics, observe, decisions, redact
+from django.core.management.base import BaseCommand, CommandError
+
+from mailroom.operations import decisions, metrics, observe, redact
 
 
 class Command(BaseCommand):
@@ -61,7 +63,7 @@ class Command(BaseCommand):
                 if not opts["days"]:
                     raise CommandError("Supply --days")
                 count = redact(tenant, days=opts["days"], apply=apply)
-            return json.dumps(dict(count=count, apply=apply))
+            return json.dumps({"count": count, "apply": apply})
         except (ValueError, ObjectDoesNotExist, OSError, RecursionError):
             raise CommandError(
                 "Invalid options, inaccessible evidence or stale decision"

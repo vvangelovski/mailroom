@@ -2,6 +2,7 @@
 
 import json
 import os
+from contextvars import ContextVar
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
@@ -9,6 +10,7 @@ from unittest.mock import patch
 
 from celery import Celery
 from celery.contrib.testing.worker import start_worker
+from django import VERSION
 from django.db import connection, transaction
 from django.test import TransactionTestCase
 from django.test.utils import CaptureQueriesContext
@@ -18,8 +20,24 @@ from jobs.tests import Fixture, command
 
 from mailroom.api import Retryable
 
+if VERSION >= (6, 0):
+    from django.tasks import task
+else:
+    from django_tasks import task
+
 FAULTS = ("ok", "throttle", "lost_reply", "crash", "delayed", "superseded", "no_write")
-STRATEGIES = ("callback", "outbox", "celery", "mailroom")
+STRATEGIES = ("callback", "outbox", "celery", "tasks", "mailroom")
+_receiver = ContextVar("comparison_receiver")
+
+
+@task
+def immediate(event, recipient):
+    receiver = _receiver.get()
+    try:
+        receiver.send(event, recipient, str(event))
+    except (TimeoutError, Retryable, WorkerStopped):
+        receiver.send(event, recipient, str(event))
+    return event
 
 
 class MeasuredReceiver(Receiver):
@@ -104,23 +122,38 @@ class Comparison(Fixture, TransactionTestCase):
         def schedule(**kwargs):
             def submit():
                 event = Event.objects.get()
-                results.append(self.notify.delay(event.pk, event.job.manager))
+                results.append(self.submit_task(event.pk, event.job.manager))
 
             transaction.on_commit(submit)
 
         with patch("jobs.rooms.enqueue", schedule):
             self.accepted(command())
         self.assertEqual(len(results), 1)
-        pk = results[0].get(timeout=12, interval=0.025, disable_sync_subtasks=False)
+        pk = self.result(results[0])
         Notice.objects.create(event_id=pk, recipient=self.lead, identity=str(pk))
         return "accepted"
 
+    def submit_task(self, event, recipient):
+        if not self.inline:
+            return self.notify.delay(event, recipient)
+        token = _receiver.set(self.remote)
+        try:
+            return immediate.enqueue(event, recipient)
+        finally:
+            _receiver.reset(token)
+
+    def result(self, result):
+        if self.inline:
+            return result.return_value
+        return result.get(timeout=12, interval=0.025, disable_sync_subtasks=False)
+
     def compare(self, strategy, fault, deduplicate):
+        self.inline = strategy == "tasks"
         self.remote = type(self).receiver = MeasuredReceiver(fault)
         self.remote.deduplicate = deduplicate
         start = perf_counter()
         with CaptureQueriesContext(connection) as queries:
-            if strategy == "celery":
+            if strategy in ("celery", "tasks"):
                 state = self.queued()
             elif strategy == "mailroom":
                 state = Dispatch.dispatch(self, fault)
@@ -135,7 +168,9 @@ class Comparison(Fixture, TransactionTestCase):
         expected = 1
         if strategy == "callback" and fault in {"throttle", "no_write"}:
             expected = 0
-        elif strategy in {"outbox", "celery"} and uncertain and not deduplicate:
+        elif (
+            strategy in {"outbox", "celery", "tasks"} and uncertain and not deduplicate
+        ):
             expected = 2
         elif strategy == "mailroom" and fault == "no_write":
             expected = 0
@@ -149,6 +184,7 @@ class Comparison(Fixture, TransactionTestCase):
         self.reports.append(
             {
                 "workload": self.workload,
+                "task_api": "django.tasks" if VERSION >= (6, 0) else "django_tasks",
                 "strategy": strategy,
                 "deduplicate": deduplicate,
                 "fault": fault,
@@ -253,14 +289,14 @@ class Procurement(Comparison):
 
         def publish(event):
             transaction.on_commit(
-                lambda: results.append(self.notify.delay(event.pk, event.recipient))
+                lambda: results.append(self.submit_task(event.pk, event.recipient))
             )
 
         for _ in range(2):
             self.approve(publish)
         self.assertEqual(len(results), 1)
         self.assertEqual(
-            results[0].get(timeout=12, interval=0.025, disable_sync_subtasks=False),
+            self.result(results[0]),
             self.event().pk,
         )
         self.acknowledge(self.event())

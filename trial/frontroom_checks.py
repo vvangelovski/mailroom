@@ -1,8 +1,10 @@
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ImproperlyConfigured
 from django.test import RequestFactory, TransactionTestCase
-from django.contrib.auth import get_user_model
+
 from mailroom.contrib.frontroom import InboxBlock
 from mailroom.worker import work
+
 from .inbox_checks import notify
 
 

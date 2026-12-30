@@ -5,25 +5,36 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('mailroom', '0009_incident_audit'),
+        ("mailroom", "0009_incident_audit"),
     ]
 
     operations = [
         migrations.CreateModel(
-            name='RestoreBatch',
+            name="RestoreBatch",
             fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('tenant', models.CharField(max_length=128)),
-                ('actor', models.CharField(max_length=128)),
-                ('reference', models.CharField(max_length=128)),
-                ('created', models.DateTimeField(auto_now_add=True)),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("tenant", models.CharField(max_length=128)),
+                ("actor", models.CharField(max_length=128)),
+                ("reference", models.CharField(max_length=128)),
+                ("created", models.DateTimeField(auto_now_add=True)),
             ],
         ),
         migrations.AddField(
-            model_name='attempt',
-            name='restore_batch',
-            field=models.ForeignKey(null=True, on_delete=django.db.models.deletion.PROTECT, to='mailroom.restorebatch'),
+            model_name="attempt",
+            name="restore_batch",
+            field=models.ForeignKey(
+                null=True,
+                on_delete=django.db.models.deletion.PROTECT,
+                to="mailroom.restorebatch",
+            ),
         ),
     ]

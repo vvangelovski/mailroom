@@ -2,14 +2,17 @@ import os
 from datetime import timedelta
 from time import perf_counter
 from unittest.mock import Mock, patch
+
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
 from django.utils import timezone
-from mailroom.sdk import Adapter, Policy, Rejected, Retryable, Uncertain, check_adapter
+
+from mailroom.models import Attempt, Delivery, Window
 from mailroom.planner import Route
-from mailroom.models import Attempt, Window, Delivery
+from mailroom.sdk import Adapter, Policy, Rejected, Retryable, Uncertain, check_adapter
 from mailroom.worker import work
+
 from .test_preferences import plan
 
 route = Route("v1", "crm", "update", "user", {"id": 42})
@@ -97,11 +100,16 @@ class SDK(TransactionTestCase):
         ):
             self.assertEqual(work()["retry"], 2)
             self.assertEqual(work(), {"expired": 0})
-        with self.settings(
-            MAILROOM_DESTINATIONS=config(Fake("accepted"), failure_limit=2, cooldown=20)
-        ), patch(
-            "django.utils.timezone.now",
-            return_value=timezone.now() + timedelta(seconds=21),
+        with (
+            self.settings(
+                MAILROOM_DESTINATIONS=config(
+                    Fake("accepted"), failure_limit=2, cooldown=20
+                )
+            ),
+            patch(
+                "django.utils.timezone.now",
+                return_value=timezone.now() + timedelta(seconds=21),
+            ),
         ):
             self.assertEqual(work()["accepted"], 5)
         self.assertEqual(Window.objects.get().failures, 0)
@@ -121,9 +129,12 @@ class SDK(TransactionTestCase):
             plan(str(n), route)
         for round_no in range(3):
             provider = Fake("retryable") if round_no < 2 else Receiver()
-            with self.settings(MAILROOM_DESTINATIONS=config(provider)), patch(
-                "django.utils.timezone.now",
-                return_value=timezone.now() + timedelta(minutes=round_no),
+            with (
+                self.settings(MAILROOM_DESTINATIONS=config(provider)),
+                patch(
+                    "django.utils.timezone.now",
+                    return_value=timezone.now() + timedelta(minutes=round_no),
+                ),
             ):
                 result = work(limit=count + 1)
                 self.assertEqual(result["retry" if round_no < 2 else "accepted"], count)
@@ -172,9 +183,32 @@ class SDK(TransactionTestCase):
         self.assertIs(api.Adapter, Adapter)
         self.assertEqual(
             set(api.__all__),
-            set(
-                "Adapter Message Policy Provider Receipt Rejected Retryable Uncertain check_adapter Notification Route enqueue work reconcile metrics decisions observe redact".split()
-            ),
+            {
+                "deliver",
+                "enqueue_many",
+                "enqueue_revision",
+                "RevisionBlocked",
+                "quarantine",
+                "poison_queue",
+                "Adapter",
+                "Message",
+                "Policy",
+                "Provider",
+                "Receipt",
+                "Rejected",
+                "Retryable",
+                "Uncertain",
+                "check_adapter",
+                "Notification",
+                "Route",
+                "enqueue",
+                "work",
+                "reconcile",
+                "metrics",
+                "decisions",
+                "observe",
+                "redact",
+            },
         )
         with self.assertRaises(ValueError):
             Retryable(after=-3)

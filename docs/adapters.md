@@ -2,7 +2,7 @@
 
 Compare [email, CRM and webhook routes](use-cases.md#choose-a-destination) for one inspection.
 
-Mailroom needs only Django. Ledgerroom, Backroom and the other Roomkit packages are optional. Stop old workers, migrate the default database through 0010 and restart with consistent settings. A legacy MAILROOM_SEND callback takes precedence and bypasses the registry, including its account limits.
+Mailroom needs only Django. Ledgerroom, Backroom and the other Roomkit packages are optional. Stop old workers, migrate the default database through 0012 and restart with consistent settings. A legacy MAILROOM_SEND callback takes precedence and bypasses the registry, including its account limits.
 
 ## Start with a dry run
 
@@ -21,9 +21,11 @@ The mapping key is exactly (tenant, account). Unknown accounts fail closed. Acco
 ```python
 import os
 
+
 def recipient(tenant, target):
     # Replace this test mapping with an authorized, tenant-scoped lookup.
     return {("workshop-1", "member:9"): "demo@example.invalid"}[tenant, target]
+
 
 MAILROOM_DESTINATIONS = {
     ("workshop-1", "email"): {
@@ -62,12 +64,25 @@ A route callable for the above configuration can return this list. The email nee
 ```python
 from mailroom.api import Notification, Route
 
+
 def routes():
     return [
-        Notification("v1", "email", "confirm", "member:9", {"reservation": 42},
-                     channel="email", topic="confirmations"),
-        Route("v1", "crm", "upsert", "member:9",
-              {"revision": 7, "properties": {"last_booking": "42"}}),
+        Notification(
+            "v1",
+            "email",
+            "confirm",
+            "member:9",
+            {"reservation": 42},
+            channel="email",
+            topic="confirmations",
+        ),
+        Route(
+            "v1",
+            "crm",
+            "upsert",
+            "member:9",
+            {"revision": 7, "properties": {"last_booking": "42"}},
+        ),
         Route("v1", "partner", "notify", "desk", {"reservation": 42}),
     ]
 ```
@@ -92,6 +107,7 @@ The adapter POSTs JSON to the configured HTTPS URL without following redirects. 
 import hashlib
 import hmac
 import time
+
 
 def valid(headers, body, secret):
     stamp = headers["X-Mailroom-Timestamp"]

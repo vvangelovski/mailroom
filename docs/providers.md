@@ -47,6 +47,8 @@ boolean observation and delayed receipt integrations.
 
 ## Upgrades
 
+See the [0012 upgrade and rollback contract](release.md#upgrade-from-schema-0011) before replacing workers.
+
 Stop workers, back up the database, run python manage.py migrate and restart
 all processes with identical settings. Migration 0008 preserves pending work,
 leases and existing next-available times. Downgrading loses the new counts.
@@ -77,6 +79,7 @@ on your SDK provider, for example
 
 ```python
 from mailroom.sdk import Receipt
+
 
 def lookup_receipt(self, message):
     account = self.accounts[message.tenant, message.account]

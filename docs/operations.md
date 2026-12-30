@@ -2,7 +2,7 @@
 
 Use the [workshop examples](use-cases.md#operate-multiple-accounts) to choose limits, isolate credentials and handle throttling.
 
-[First delivery](getting-started.md) uses only Django. Upgrade through 0010
+[First delivery](getting-started.md) uses only Django. Upgrade through 0012
 with older workers stopped. These tools run on the default database.
 Use PostgreSQL for concurrent workers. Restrict command access to authorized
 operators. Use a private queue database and keep payloads minimal.

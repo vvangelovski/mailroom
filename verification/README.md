@@ -5,7 +5,7 @@ email and signed webhook adapters. It uses synthetic inspections and no
 production database. Run in a separate process. The harness temporarily
 replaces network clients and must never run in a web server or shared worker.
 
-[Compare four delivery strategies, run crash tests and measure queue growth](EVALUATION.md).
+[Compare five delivery strategies, run crash tests and measure queue growth](BENCHMARKS.md#m75-comparison).
 [Provider conformance](../docs/conformance.md) uses the same inspection seed.
 
 ## Reproduce offline

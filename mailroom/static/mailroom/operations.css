@@ -17,3 +17,13 @@
 .mr-ops [role=alert] {border-inline-start:.25rem solid #d97706;padding-inline-start:.6rem}
 .mr-ops td input[type=checkbox] {margin-inline-end:.65rem;accent-color:#2056a8}
 .mr-ops td:has(input:checked) {background:color-mix(in srgb,#3575cc 14%,transparent)}
+.mr-console {margin:0;background:#f5f7fa;color:#17253d;font:1rem/1.5 system-ui,sans-serif}
+.mr-console .mr-banner {display:flex;gap:1.25rem;align-items:baseline;background:#102743;color:#fff;padding:1rem max(1rem,calc((100vw - 72rem)/2))}
+.mr-console .mr-banner span {font-size:.875rem;color:#c4d9ed}
+.mr-console :is(article,li,form,.mr-scroll) {background:white}
+.mr-console .mr-label {color:#165f63;font-weight:650}
+.mr-console a {color:#124e96}
+.mr-console :focus-visible {outline:3px solid #bf5512;outline-offset:3px}
+.mr-console .mr-scroll {border-radius:.6rem;padding:.25rem}
+.mr-console th {text-align:left;color:#425269}
+.mr-console [role=alert] {color:#962b16;font-weight:600}

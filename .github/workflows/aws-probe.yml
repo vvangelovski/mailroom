@@ -41,7 +41,7 @@ jobs:
         run: |
           set -eu
           python -m verification.aws_probe --region "${REGION:?}" --account "${ACCOUNT:?}" \
-            --stack "${STACK:?}" --sender "${SENDER:?}" --confirm-live > probe.json
+            --stack "${STACK:?}" --sender "${SENDER:?}" --confirm-live --lose-reply > probe.json
           cat probe.json
       - uses: actions/upload-artifact@v4
         with:

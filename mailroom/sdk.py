@@ -8,14 +8,17 @@ from .destinations import Policy, Rejected, Retryable, Uncertain, key
 
 __all__ = [
     "Adapter",
+    "BatchProvider",
     "Message",
     "Policy",
     "Provider",
     "Receipt",
+    "ReceiptProvider",
     "Rejected",
     "Retryable",
     "Uncertain",
     "check_adapter",
+    "check_batch",
 ]
 
 
@@ -117,3 +120,34 @@ def check_adapter(factory, job):
                 result = "observed"
         if result != expected:
             raise AssertionError(f"Wrong delivery outcome for {scenario}")
+
+
+class ReceiptProvider(Provider, Protocol):
+    def lookup_receipt(self, message: Message) -> Receipt | None: ...
+
+
+class BatchProvider(Protocol):
+    def send_batch(
+        self, messages: list[Message]
+    ) -> list[None | Rejected | Retryable | Uncertain]: ...
+
+
+def check_batch(factory, messages: list[Message]) -> None:
+    """Run against a disposable adapter factory simulating a mixed response."""
+    if (
+        len(messages) != 4
+        or len({m.idempotency_key for m in messages}) != 4
+        or len({(m.tenant, m.account) for m in messages}) != 1
+    ):
+        raise ValueError("Use four distinct messages on one account")
+    before = deepcopy(messages)
+    results = list(factory("mixed").send_batch(messages))
+    if messages != before or [type(r) for r in results] != [
+        type(None),
+        Retryable,
+        Rejected,
+        Uncertain,
+    ]:
+        raise AssertionError(
+            "Expected ordered, independent outcomes and unchanged input"
+        )
